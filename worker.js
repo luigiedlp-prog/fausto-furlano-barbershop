@@ -39,6 +39,8 @@ const SCHEMA = [
 `CREATE INDEX IF NOT EXISTS bp_appts_ds ON bp_appts(date,status)`,
 `CREATE INDEX IF NOT EXISTS bp_appts_sd ON bp_appts(staff_id,date)`,
 `CREATE INDEX IF NOT EXISTS bp_appts_c ON bp_appts(client_id)`,
+`CREATE INDEX IF NOT EXISTS bp_appts_pend ON bp_appts(date) WHERE status='pending'`,
+`CREATE INDEX IF NOT EXISTS bp_items_held ON bp_items(appt_id) WHERE held=1`,
 `CREATE INDEX IF NOT EXISTS bp_items_p ON bp_items(product_id)`,
 `CREATE INDEX IF NOT EXISTS bp_fees_c ON bp_fees(client_id,paid)`,
 `CREATE INDEX IF NOT EXISTS bp_fees_pd ON bp_fees(paid_date)`,
@@ -267,6 +269,10 @@ const releaseDeadStmts = db => [
 const releaseDead = db => db.batch(releaseDeadStmts(db));
 const closeOldStmts = db => [db.prepare("UPDATE bp_appts SET status='unrecorded' WHERE status='pending' AND date<?").bind(now().date), ...releaseDeadStmts(db)];
 const closeOld = db => db.batch(closeOldStmts(db));
+// Lecturas (/boot, /agenda): el cierre pesado corre como mucho 1 vez cada 10 min por instancia (el cron ya lo hace igual).
+// Devuelve siempre 3 sentencias para no mover los índices de resultados; las "livianas" no leen filas.
+let lastClose = 0;
+const closeOldRead = db => { const t = Date.now(); if (t - lastClose < 600000) return [db.prepare('SELECT 1'), db.prepare('SELECT 1'), db.prepare('SELECT 1')]; lastClose = t; return closeOldStmts(db); };
 async function holdBack(db, apptId) { // un turno "No se registró" que en realidad se hizo: vuelve a descontar
   const its = (await db.prepare('SELECT i.id,i.product_id,i.qty,p.track FROM bp_items i JOIN bp_products p ON p.id=i.product_id WHERE i.appt_id=? AND i.held=0').bind(apptId).all()).results;
   for (const i of its) if (i.track) { await db.prepare('UPDATE bp_products SET stock=MAX(stock-?,0) WHERE id=?').bind(i.qty, i.product_id).run(); await db.prepare('UPDATE bp_items SET held=1 WHERE id=?').bind(i.id).run(); }
@@ -380,7 +386,7 @@ async function whoCfg(req, db) {
 async function meData(db, me, st, n) {
   const owner = me.role === 'owner', dayQ = "FROM bp_appts a JOIN bp_clients c ON c.id=a.client_id WHERE (a.staff_id=? OR (a.kind='fila' AND a.staff_id='')) AND a.date=? AND a.status!='cancelled'";
   const r = await db.batch([
-    ...closeOldStmts(db),
+    ...closeOldRead(db),
     db.prepare("SELECT COUNT(*) n,MAX(date) d FROM bp_appts WHERE status='unrecorded' AND date>=?" + (owner ? '' : ' AND staff_id=?')).bind(...(owner ? [addD(n.date, -14)] : [addD(n.date, -14), me.id])),
     db.prepare("SELECT a.id,a.kind,a.staff_id,a.time,a.service_id,a.service_name,a.price,a.amount,a.status,a.created_at,a.extras,a.pay,c.id client_id,c.notes,(SELECT COALESCE(SUM(f.amount),0) FROM bp_fees f WHERE f.client_id=c.id AND f.paid=0) debt,c.name cname,c.whatsapp,c.birthday,c.last_visit,c.visits,(SELECT p.service_name FROM bp_appts p WHERE p.client_id=a.client_id AND p.status='done' ORDER BY p.date DESC,p.rowid DESC LIMIT 1) last_service " + dayQ + ' ORDER BY a.created_at').bind(me.id, n.date),
     db.prepare(`SELECT ${ITEM_COLS} FROM bp_items i WHERE i.appt_id IN (SELECT a.id ${dayQ}) ORDER BY i.rowid`).bind(me.id, n.date),
@@ -538,10 +544,12 @@ const dupGroups = async db => {
   for (const r of rows) (g[r.whatsapp.slice(-10)] ||= []).push(r);
   return Object.entries(g).map(([key, all]) => ({ key, items: all.filter((x, i) => all.some((y, j) => j !== i && sameName(x.name, y.name))).sort((x, y) => (y.visits - x.visits) || ((y.whatsapp.startsWith('549') ? 1 : 0) - (x.whatsapp.startsWith('549') ? 1 : 0)) || (y.whatsapp.length - x.whatsapp.length)) })).filter(g => g.items.length > 1);
 };
+let dupC = { t: 0, n: 0 }; // el aviso de contactos repetidos no necesita recalcularse en cada /boot: se guarda 10 min (y se borra al editar clientes)
+const dupCount = async db => { if (Date.now() - dupC.t < 600000) return dupC.n; const n = (await dupGroups(db)).length; dupC = { t: Date.now(), n }; return n; };
 async function maintInfo(db) {
   const sync = (await db.prepare("SELECT o.appt_id id,o.intentos,o.ultimo_error err,a.date,a.time,a.status,a.service_name service,c.name cname FROM bp_sync_out o LEFT JOIN bp_appts a ON a.id=o.appt_id LEFT JOIN bp_clients c ON c.id=a.client_id WHERE o.estado='error' ORDER BY o.t DESC LIMIT 20").all()).results.map(r => ({ ...r, retry: r.status === 'pending' }));
   const bk = await db.prepare("SELECT v FROM bp_settings WHERE k='last_backup'").first(), days = bk ? Math.floor((Date.now() - Date.parse(bk.v)) / 864e5) : null;
-  return { sync, dups: (await dupGroups(db)).length, backupDays: Number.isFinite(days) ? days : null };
+  return { sync, dups: await dupCount(db), backupDays: Number.isFinite(days) ? days : null };
 }
 async function adminData(db, st, n) {
   await runRecurring(db, n);
@@ -875,6 +883,12 @@ async function route(req, db, u, p, env, ctx) {
     ctx.waitUntil(notifyStaff(env, db, a.staff_id, `Turno cancelado${late ? ' a último momento' : ''}: ${a.date.slice(8)}/${a.date.slice(5, 7)} ${a.time}${fee ? ' · Cobrar ' + money(fee) : ''}`, 'cancel'));
     return J(200, { ok: true, late, fee });
   }
+  if (p === '/api/pulse') { // chequeo barato para el polling: solo cuenta los turnos de hoy y los avisos sin leer
+    const m0 = await who(req, db); if (!m0) throw err(401, 'Sesión vencida');
+    const [pa, pb] = await db.batch([db.prepare("SELECT COUNT(*) n,COALESCE(SUM(rowid),0) r,COALESCE(SUM(CASE status WHEN 'done' THEN 1 WHEN 'pending' THEN 2 WHEN 'cancelled' THEN 3 ELSE 4 END),0) s FROM bp_appts WHERE date=?").bind(n.date), db.prepare('SELECT COUNT(*) n FROM bp_notif WHERE staff_id=? AND seen=0').bind(m0.id)]);
+    const x = pa.results[0];
+    return J(200, { sig: x.n + '.' + x.r + '.' + x.s, unread: pb.results[0].n });
+  }
   const [me, st] = await whoCfg(req, db); if (!me) throw err(401, 'Sesión vencida');
   if (p === '/api/me') return J(200, await meData(db, me, st, n));
   if (p === '/api/boot') { // todo lo que Gestión necesita al abrir, en una sola petición
@@ -997,7 +1011,7 @@ async function route(req, db, u, p, env, ctx) {
     const d = u.searchParams.get('date') || n.date; if (!isDate(d)) throw err(400, 'Fecha inválida');
     const sid = me.role === 'owner' ? (u.searchParams.get('staff') || 'all') : me.id, one = sid !== 'all';
     const W = `FROM bp_appts a JOIN bp_clients c ON c.id=a.client_id JOIN bp_staff s ON s.id=a.staff_id WHERE a.kind='turno' AND a.date=? AND a.status!='cancelled' ${one ? 'AND a.staff_id=?' : ''}`, WF = `FROM bp_appts a JOIN bp_clients c ON c.id=a.client_id LEFT JOIN bp_staff s ON s.id=a.staff_id WHERE a.kind='fila' AND a.date=? AND a.status!='cancelled' ${one ? "AND (a.staff_id=? OR a.staff_id='')" : ''}`, wa = one ? [d, sid] : [d];
-    const r = await db.batch([...closeOldStmts(db),
+    const r = await db.batch([...closeOldRead(db),
       db.prepare(`SELECT a.id,a.kind,a.date,a.time,a.duration,a.staff_id,a.service_id,a.service_name,a.price,a.amount,a.status,a.created_at,a.extras,c.id client_id,c.notes,(SELECT COALESCE(SUM(f.amount),0) FROM bp_fees f WHERE f.client_id=c.id AND f.paid=0) debt,c.name cname,c.whatsapp,c.birthday,c.visits,s.name sname ${W} ORDER BY a.time,a.created_at`).bind(...wa),
       db.prepare(`SELECT ${ITEM_COLS} FROM bp_items i WHERE i.appt_id IN (SELECT a.id ${W}) ORDER BY i.rowid`).bind(...wa),
       db.prepare(`SELECT b.*,s.name sname FROM bp_blocks b LEFT JOIN bp_staff s ON s.id=b.staff_id WHERE b.d2>=? ${one ? 'AND (b.staff_id IS NULL OR b.staff_id=?)' : ''} ORDER BY b.d1,b.t1`).bind(...(one ? [n.date, sid] : [n.date])),
@@ -1481,6 +1495,7 @@ export default {
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (/^\/api\/img\/static-[a-z]+$/.test(p)) return new Response(null, { status: 302, headers: { location: u.origin + '/img/' + p.slice(16) + '.webp', 'cache-control': 'public, max-age=86400' } });
     if (!env.DB) return J(500, { error: 'Falta el binding D1 llamado DB.' });
+    if (req.method === 'POST' && p.startsWith('/api/admin/client')) dupC.t = 0;
     try { await init(env.DB); const res = await route(req, env.DB, u, p, env, ctx); if (req.method === 'POST' && p !== '/api/sync/turno' && syncOn(env) && env.SYNC_URL) ctx.waitUntil(syncFlushOut(env, env.DB).catch(e => console.error('SYNC_OUT_ERROR', String(e?.message || e)))); return res; }
     catch (e) { if (/UNIQUE constraint failed/i.test(String(e && e.message))) return J(409, { error: 'Ese cliente ya tiene un turno con ese barbero a esa misma hora.' }); return J(e.status || 400, { error: e.message, ...(e.soft ? { soft: true } : {}), ...(e.late ? { late: true, fee: e.fee } : {}) }); }
   },
@@ -1489,13 +1504,18 @@ export default {
     if (!env.DB) return;
     ctx.waitUntil((async () => {
       await init(env.DB); const n = now();
-      await runRecurring(env.DB, n);
-      await env.DB.prepare("DELETE FROM bp_audit WHERE at<datetime('now','-400 day')").run();
-      await env.DB.prepare('DELETE FROM bp_tomb WHERE t<?').bind(Date.now() - 120 * 864e5).run().catch(() => {});
-      await env.DB.prepare('DELETE FROM bp_limits WHERE t<?').bind(Date.now() - 86400000).run();
-      await closeOld(env.DB);
-      await env.DB.prepare("DELETE FROM bp_images WHERE created_at<datetime('now','-1 day') AND id NOT IN (SELECT photo FROM bp_services WHERE photo IS NOT NULL) AND id NOT IN (SELECT photo FROM bp_products WHERE photo IS NOT NULL) AND id NOT IN (SELECT v FROM bp_settings WHERE k='logo')").run();
-      await env.DB.prepare("DELETE FROM bp_notif WHERE created_at<datetime('now','-60 day')").run();
+      // Cada 10 min: solo recordatorios y avisos. La limpieza pesada (que recorre tablas enteras) corre una vez por hora (cuando el cron cae en el minuto 00).
+      const hourly = !event || !event.scheduledTime || new Date(event.scheduledTime).getUTCMinutes() < 10;
+      if (hourly) {
+        for (const q of ["CREATE INDEX IF NOT EXISTS bp_appts_pend ON bp_appts(date) WHERE status='pending'", 'CREATE INDEX IF NOT EXISTS bp_items_held ON bp_items(appt_id) WHERE held=1', 'CREATE INDEX IF NOT EXISTS bp_notif_pushed ON bp_notif(pushed)', 'CREATE INDEX IF NOT EXISTS bp_sync_et ON bp_sync_out(estado,t)']) await env.DB.prepare(q).run().catch(() => {});
+        await runRecurring(env.DB, n);
+        await env.DB.prepare("DELETE FROM bp_audit WHERE at<datetime('now','-400 day')").run();
+        await env.DB.prepare('DELETE FROM bp_tomb WHERE t<?').bind(Date.now() - 120 * 864e5).run().catch(() => {});
+        await env.DB.prepare('DELETE FROM bp_limits WHERE t<?').bind(Date.now() - 86400000).run();
+        await closeOld(env.DB);
+        await env.DB.prepare("DELETE FROM bp_images WHERE created_at<datetime('now','-1 day') AND id NOT IN (SELECT photo FROM bp_services WHERE photo IS NOT NULL) AND id NOT IN (SELECT photo FROM bp_products WHERE photo IS NOT NULL) AND id NOT IN (SELECT v FROM bp_settings WHERE k='logo')").run();
+        await env.DB.prepare("DELETE FROM bp_notif WHERE created_at<datetime('now','-60 day')").run();
+      }
       const rows = (await env.DB.prepare("SELECT a.id,a.time,a.staff_id,a.service_name sname,c.name cname,s.name staff,substr(c.whatsapp,-10) w FROM bp_appts a JOIN bp_clients c ON c.id=a.client_id JOIN bp_staff s ON s.id=a.staff_id WHERE a.kind='turno' AND a.status='pending' AND a.reminded=0 AND a.date=?").bind(n.date).all()).results.filter(a => tm(a.time) > n.min && tm(a.time) - n.min <= 60);
       const owners = rows.length ? (await env.DB.prepare("SELECT id FROM bp_staff WHERE role='owner' AND active=1").all()).results.map(x => x.id) : [];
       for (const a of rows) {

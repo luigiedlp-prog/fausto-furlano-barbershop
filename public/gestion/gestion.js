@@ -372,7 +372,7 @@ function cliEdit(id){const c=A.clients.find(x=>x.id===id),w9=formatWA(c.whatsapp
   sheet(`<h2>Editar cliente</h2><div class="field"><label>Nombre</label><input id="cn" value="${esc(c.name)}"></div><div class="field"><label>WhatsApp</label><div class="pair"><input class="prefix" value="+54 9" disabled aria-label="Prefijo"><input id="cw" inputmode="tel" value="${esc(w9.length===13?w9.slice(3):c.whatsapp)}"></div></div><div class="field"><label>Cumpleaños (opcional)</label><input id="cb" type="date" value="${esc(c.birthday||'')}"></div><div class="field"><label>Notas</label><textarea id="cx" rows="3" maxlength="300">${esc(c.notes||'')}</textarea></div><p class="err" id="ce"></p><button class="btn primary" onclick="saveCli('${id}')">Guardar</button><button class="btn danger" style="margin-top:10px;width:100%" onclick="delCli('${id}')">Borrar contacto</button>`)}
 async function delCli(id){if(!await confirmD('¿Borrar este contacto? Sus cortes pasados quedan en la caja como ventas del mostrador. No se puede deshacer.','Borrar',true))return;try{await post('/admin/client/del',{id});closeSheet();await load();draw();toast('Contacto borrado')}catch(e){alertD(e.message)}}
 async function saveCli(id){try{await post('/admin/client',{id,name:$('cn').value,whatsapp:formatWA($('cw').value),birthday:$('cb').value,notes:$('cx').value});closeSheet();await load();draw();toast('Cliente actualizado')}catch(e){$('ce').textContent=e.message}}
-setInterval(()=>{if(M&&document.visibilityState==='visible'&&!$('overlay').classList.contains('show'))api('/notifs?count=1').then(r=>badge(r.unread)).catch(()=>{})},30000);
+/* (el aviso de la campana ahora viene en el mismo chequeo liviano de más abajo) */
 
 /* ---- Productos y stock ---- */
 let PRP,PRX;/* PRP: undefined = foto sin cambios · '' = quitar · id = foto nueva */
@@ -463,7 +463,17 @@ async function forgot(){const p=await api('/public?lite=1'),me=p.staff.find(s=>s
   sheet(`<h2>Recuperar PIN</h2><p class="hint">${esc(r.question)}</p><div class="field"><label>Tu respuesta</label><input id="ra" autocomplete="off"></div><div class="field"><label>PIN nuevo (4 números)</label><input id="rp" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div><p class="err" id="rce"></p><button class="btn primary" onclick="doRecover()">Cambiar PIN</button>`)}
 async function doRecover(){try{await post('/recover',{answer:$('ra').value,pin:$('rp').value});closeSheet();toast('PIN cambiado. Ya podés entrar')}catch(e){$('rce').textContent=e.message}}
 
-setInterval(()=>{if(M&&tab==='dia'&&!$('overlay').classList.contains('show')&&!document.querySelector('.dlg')&&document.visibilityState==='visible'){const b=new Set(M.day.map(a=>a.id));load().then(()=>{if(M.day.some(a=>!b.has(a.id))){toast('Nuevo turno o cliente en la fila');try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}draw()}).catch(()=>{})}},15000);
+/* Polling liviano: cada 20 s pide /pulse (2 consultas mínimas). Solo recarga todo (/boot) si algo cambió, o cada 5 min como respaldo. */
+let pulseSig=null,lastFull=Date.now();
+setInterval(async()=>{if(!M||document.visibilityState!=='visible')return;
+  try{const r=await api('/pulse');badge(r.unread);
+    const free=tab==='dia'&&!$('overlay').classList.contains('show')&&!document.querySelector('.dlg');
+    if(pulseSig===null){pulseSig=r.sig;return}
+    if(!free||(r.sig===pulseSig&&Date.now()-lastFull<300000))return;
+    pulseSig=r.sig;lastFull=Date.now();
+    const b=new Set(M.day.map(a=>a.id));await load();
+    if(M.day.some(a=>!b.has(a.id))){toast('Nuevo turno o cliente en la fila');try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}
+    draw()}catch(e){}},20000);
 boot();
 guardSalir();
 

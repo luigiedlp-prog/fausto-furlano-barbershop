@@ -17,3 +17,12 @@ Base: repo actualizado del 27/10/2026 (worker.js, gestion.js y sw.js con el arre
 ## Rendimiento
 - El desenfoque del vidrio solo se usa donde flota sobre contenido que se mueve (barra de pestañas, hojas, avisos, barra del precio). Las tarjetas usan vidrio sin desenfoque.
 - Equipos con pocos núcleos o poca memoria, o con "reducir movimiento" activado, pasan solos a modo liviano.
+
+## Ahorro de lecturas D1 (13/11/2026)
+Causa: Gestión pedía `/api/boot` cada 15 s por dispositivo (35–60 consultas a D1) y cada `/boot` repetía la limpieza de turnos/stock, que recorre todo el historial. El cron cada 10 min también hacía limpieza pesada 144 veces por día.
+- Nuevo `/api/pulse`: chequeo liviano (~33 filas). Gestión lo usa cada 20 s y solo llama a `/api/boot` si algo cambió (o cada 5 min de respaldo). Reemplaza los polls de `/boot` (15 s) y `/notifs` (30 s).
+- `closeOldStmts` ya no corre en cada `/boot` ni `/agenda`: como mucho 1 vez cada 10 min por instancia.
+- Cron: cada 10 min solo recordatorios y avisos; la limpieza pesada (auditoría, avisos viejos, imágenes huérfanas, cierre de turnos, gastos fijos) corre 1 vez por hora (minuto :00).
+- Índices nuevos (se crean solos en el primer cron de las :00): `bp_appts_pend`, `bp_items_held`, `bp_notif_pushed`, `bp_sync_et`.
+- El aviso de contactos repetidos se calcula como mucho cada 10 min (y al editar clientes).
+- `sw.js`: cache `bp26` para que los celulares tomen el JS nuevo.
