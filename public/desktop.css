@@ -215,4 +215,6 @@
   html[data-role=admin] #app:has(>.sec .hrow){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;align-items:start}
   html[data-role=admin] #app:has(>.sec .hrow)>*{grid-column:1/-1}
   html[data-role=admin] #app:has(>.sec .hrow)>.sec{grid-column:auto}
+  /* Mi día con ventas de productos: #app ya va en dos columnas, así que las listas de turnos (Turnos, Fila, Cerrados hoy) quedan en una sola columna y no se aprietan */
+  html[data-role=admin] #app:has(>.sec .hrow) .sec:has(>.appt){display:block}
 }
