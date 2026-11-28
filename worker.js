@@ -363,7 +363,7 @@ async function queueInfo(db) {
 }
 const per = async (db, a, b) => Object.fromEntries((await db.prepare("SELECT staff_id s,COUNT(CASE WHEN kind!='venta' THEN 1 END) n,COALESCE(SUM(amount),0) sv,COALESCE(SUM(prod_total),0) p,COALESCE(SUM(prod_comm),0) pc FROM bp_appts WHERE status='done' AND date BETWEEN ? AND ? GROUP BY staff_id").bind(a, b).all()).results.map(r => [r.s, r]));
 const periods = async db => { const d = now().date, r = rng(d); return Promise.all([per(db, d, d), per(db, r.w, d), per(db, r.m, d)]); };
-const pack = (role, pct, rows, id) => Object.fromEntries(['today', 'week', 'month'].map((k, i) => { const x = rows[i][id] || { n: 0, sv: 0, p: 0, pc: 0 }; return [k, { n: x.n, t: x.sv + x.p, p: x.p, c: role === 'owner' ? 0 : Math.round(x.sv * pct / 100) + x.pc }]; }));
+const pack = (role, pct, rows, id) => Object.fromEntries(['today', 'week', 'month'].map((k, i) => { const x = rows[i][id] || { n: 0, sv: 0, p: 0, pc: 0 }; return [k, { n: x.n, t: x.sv + x.p, s: x.sv, p: x.p, c: role === 'owner' ? 0 : Math.round(x.sv * pct / 100) + x.pc }]; }));
 const PER_SQL = "SELECT staff_id s,COUNT(CASE WHEN kind!='venta' THEN 1 END) n,COALESCE(SUM(amount),0) sv,COALESCE(SUM(prod_total),0) p,COALESCE(SUM(prod_comm),0) pc FROM bp_appts WHERE status='done' AND date BETWEEN ? AND ? GROUP BY staff_id";
 const periodStmts = db => { const d = now().date, r = rng(d); return [[d, d], [r.w, d], [r.m, d]].map(x => db.prepare(PER_SQL).bind(...x)); };
 const perMap = r => Object.fromEntries(r.results.map(x => [x.s, x]));
@@ -1277,7 +1277,7 @@ async function route(req, db, u, p, env, ctx) {
       const x = M[r.m], s2 = by[r.staff_id]; if (!x) continue;
       const cm = s2 && s2.role === 'owner' ? 0 : Math.round(r.sv * ((s2 && s2.comm) ?? pct) / 100) + r.pc;
       x.income += r.sv + r.p; x.n += r.n; x.commissions += cm;
-      x.staff.push({ id: r.staff_id, name: s2 ? s2.name : 'Mostrador', role: s2 ? s2.role : '', n: r.n, t: r.sv + r.p, c: cm }); // facturación de cada barbero en ese mes
+      x.staff.push({ id: r.staff_id, name: s2 ? s2.name : 'Mostrador', role: s2 ? s2.role : '', n: r.n, t: r.sv + r.p, s: r.sv, p: r.p, c: cm }); // t = servicios + productos (para el ingreso del local); s = solo servicios, p = productos aparte
     }
     for (const r of (await db.prepare('SELECT substr(paid_date,1,7) m,SUM(amount) t FROM bp_fees WHERE paid=1 AND paid_date>=? GROUP BY 1').bind(first).all()).results) if (M[r.m]) M[r.m].income += r.t;
     for (const r of (await db.prepare('SELECT substr(date,1,7) m,SUM(amount) t FROM bp_expenses WHERE date>=? GROUP BY 1').bind(first).all()).results) if (M[r.m]) M[r.m].expenses += r.t;
