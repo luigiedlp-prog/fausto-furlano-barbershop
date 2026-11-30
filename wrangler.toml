@@ -2,6 +2,9 @@ name = "fausto-furlano"
 main = "worker.js"
 compatibility_date = "2026-09-10"
 
+[vars]
+SYNC_ACTIVO = "0"
+
 # Páginas estáticas (/reservar/, /gestion/) y estilos. Solo /api/* pasa primero por el Worker.
 [assets]
 directory = "./public"
