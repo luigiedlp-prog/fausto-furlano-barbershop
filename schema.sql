@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS bp_recurring (id TEXT PRIMARY KEY,concept TEXT NOT NU
 
 CREATE TABLE IF NOT EXISTS bp_services (id TEXT PRIMARY KEY,name TEXT NOT NULL,price INTEGER NOT NULL,duration INTEGER NOT NULL, description TEXT, photo TEXT, online INTEGER NOT NULL DEFAULT 1, addon INTEGER NOT NULL DEFAULT 0, addon_to TEXT);
 
-CREATE TABLE IF NOT EXISTS bp_sessions (token TEXT PRIMARY KEY,staff_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS bp_sessions (token TEXT PRIMARY KEY,staff_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, fin_until INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE IF NOT EXISTS bp_settings (k TEXT PRIMARY KEY,v TEXT NOT NULL);
 
@@ -72,3 +72,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS bp_appts_ext ON bp_appts(ext_src,ext_id) WHERE
 CREATE TABLE IF NOT EXISTS bp_sync_out (appt_id TEXT PRIMARY KEY,estado TEXT NOT NULL DEFAULT 'pendiente',intentos INTEGER NOT NULL DEFAULT 0,proximo INTEGER NOT NULL DEFAULT 0,ultimo_error TEXT,t INTEGER NOT NULL DEFAULT 0);
 CREATE UNIQUE INDEX IF NOT EXISTS bp_appts_uq ON bp_appts(client_id,staff_id,date,time) WHERE kind='turno' AND status IN ('pending','done') AND ext_src IS NULL;
 CREATE TABLE IF NOT EXISTS bp_tomb (ext_id TEXT PRIMARY KEY,t INTEGER NOT NULL);
+
+-- Fidelización por puntos (v10-fidelizacion · loyalty.js). El Worker también lo crea solo al arrancar.
+CREATE TABLE IF NOT EXISTS bp_loy_pts (appt_id TEXT PRIMARY KEY,client_id TEXT NOT NULL,date TEXT NOT NULL,at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS bp_loy_pts_c ON bp_loy_pts(client_id);
+CREATE TABLE IF NOT EXISTS bp_loy_redeem (id TEXT PRIMARY KEY,client_id TEXT NOT NULL,staff_name TEXT,reward TEXT,cost INTEGER NOT NULL DEFAULT 0,at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS bp_loy_redeem_c ON bp_loy_redeem(client_id);
+CREATE TABLE IF NOT EXISTS bp_loy_dev (token_hash TEXT PRIMARY KEY,client_id TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS bp_loy_dev_c ON bp_loy_dev(client_id);
+CREATE TABLE IF NOT EXISTS bp_loy_tpl (id TEXT PRIMARY KEY,pos INTEGER NOT NULL,name TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bp_loy_log (id TEXT PRIMARY KEY,at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,staff_name TEXT,tpl TEXT,title TEXT NOT NULL,body TEXT NOT NULL,total INTEGER NOT NULL DEFAULT 0,sent INTEGER NOT NULL DEFAULT 0,failed INTEGER NOT NULL DEFAULT 0,removed INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'enviando');
+CREATE TABLE IF NOT EXISTS bp_loy_out (id TEXT PRIMARY KEY,log_id TEXT NOT NULL,sub_id TEXT NOT NULL,st INTEGER NOT NULL DEFAULT 0,t INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS bp_loy_out_st ON bp_loy_out(st);
+INSERT OR IGNORE INTO bp_loy_tpl(id,pos,name,title,body) VALUES('t1',1,'Promoción especial','Promoción especial','Tenemos una promoción para vos. Reservá tu turno y aprovechala.');
+INSERT OR IGNORE INTO bp_loy_tpl(id,pos,name,title,body) VALUES('t2',2,'Volvé a visitarnos','¡Te esperamos!','Hace un tiempo que no nos visitás. Reservá tu próximo turno cuando quieras.');
+INSERT OR IGNORE INTO bp_loy_tpl(id,pos,name,title,body) VALUES('t3',3,'Beneficio disponible','Tenés un beneficio disponible','Ya podés usar tu beneficio de fidelidad. Mostrá tu tarjeta en tu próxima visita.');
+INSERT OR IGNORE INTO bp_loy_tpl(id,pos,name,title,body) VALUES('t4',4,'Recordatorio de fidelidad','Tu tarjeta de fidelidad','Seguí sumando visitas: mirá tu progreso en tu tarjeta.');
+INSERT OR IGNORE INTO bp_loy_tpl(id,pos,name,title,body) VALUES('t5',5,'Mensaje personalizado','Novedades','Escribí acá tu mensaje.');

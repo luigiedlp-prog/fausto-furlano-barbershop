@@ -3,7 +3,7 @@ let M=null,A=null,fper='month',expBusy=false,tab='dia',q='',fl='all',AG=null,agD
 const AR='America/Argentina/Buenos_Aires';
 const hh=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:AR}):'';
 const dm=d=>d?d.slice(8)+'/'+d.slice(5,7):'—';
-const TABS={dia:['Mi día','cal'],gan:['Ganancias','chart'],eq:['Equipo','users'],cli:['Clientes','book'],fin:['Finanzas','wallet'],cfg:['Ajustes','gear'],ag:['Agenda','clock'],mi:['Cuenta','lock']};
+const TABS={dia:['Mi día','cal'],gan:['Ganancias','chart'],eq:['Equipo','users'],cli:['Clientes','book'],fin:['Finanzas','wallet'],cfg:['Ajustes','gear'],fid:['Fidelidad','spark'],ag:['Agenda','clock'],mi:['Cuenta','lock']};
 const sec=(t,s,b)=>`<section class="sec"><div class="sechead"><b>${t}</b><span>${s||''}</span></div>${b}</section>`;
 $('miniLogo').innerHTML=`<img src="/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;$('outBtn').innerHTML=ico('out');$('bellBtn').innerHTML=ico('bell')+'<span class="nbadge hidden" id="nb"></span>';
 const badge=n=>{const b=$('nb');if(!b)return;b.textContent=n>9?'9+':n;b.classList.toggle('hidden',!n)};
@@ -19,14 +19,14 @@ async function login(){
 }
 async function doLogin(){try{await post('/login',{staff:$('ls').value,pin:$('lp').value});tab='dia';await load();draw();PUSH.init(true)}catch(e){$('le').textContent=e.message}}
 async function logout(){await PUSH.release();await post('/logout');M=A=AG=null;closeSheet();login()}
-const tabsFor=()=>M.me.role==='owner'?['dia','ag','eq','cli','fin','cfg']:['dia','ag','gan','mi'];
-function go(t){tab=t;draw();scrollTo(0,0)}
+const tabsFor=()=>M.me.role==='owner'?['dia','ag','eq','cli','fin','fid','cfg']:['dia','ag','gan','mi'];
+function go(t){tab=t;draw();scrollTo(0,0);if(t==='fin'&&typeof finEnter==='function')finEnter()}
 function draw(){
   const ts=tabsFor();if(!ts.includes(tab))tab='dia';
   $('bn').textContent=M.me.name+' · Gestión';$('miniLogo').innerHTML=M.logo?`<img src="/api/img/${M.logo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:`<img src="/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;$('outBtn').classList.remove('hidden');$('bellBtn').classList.remove('hidden');badge(M.notif);$('tabbar').classList.remove('hidden');
   $('tabs').style.setProperty('--n',ts.length);
   $('tabs').innerHTML=ts.map(t=>`<button class="tab ${tab===t?'active':''}" onclick="go('${t}')">${ico(TABS[t][1])}${TABS[t][0]}</button>`).join('');
-  $('app').innerHTML=({dia:vDia,gan:vGan,eq:vEq,cli:vCli,fin:vFin,cfg:vCfg,ag:vAg,mi:vMi}[tab])();
+  $('app').innerHTML=({dia:vDia,gan:vGan,eq:vEq,cli:vCli,fin:vFin,cfg:vCfg,fid:vFid,ag:vAg,mi:vMi}[tab])();
 }
 function sheet(h){$('sheet').innerHTML='<div class="handle"></div>'+h;$('overlay').classList.add('show')}
 function closeSheet(){$('overlay').classList.remove('show')}
@@ -142,6 +142,10 @@ async function delAppt(id,cid){
 
 /* ---- Finanzas y configuración ---- */
 function vFin(){
+  if(typeof finLockView==='function'&&A.finLocked)return finLockView(); // PIN de Finanzas (finpin.js)
+  return (typeof finBar==='function'?finBar():'')+vFin0();
+}
+function vFin0(){
   const k=fper,m=A.fin[k],lab={day:'Hoy',week:'Esta semana',month:'Este mes'}[k],rows=A.expenses.filter(e=>e.date>=m.from&&e.date<=m.to);
   return `<h1 class="title">Finanzas</h1>${maintBackup()}<section class="today"><div class="d">${lab} · ganancia neta</div><div class="big">${fmt(m.net)}</div></section>
   <div class="seg" style="margin-top:14px">${[['day','Día'],['week','Semana'],['month','Mes']].map(([p,l])=>`<button class="${k===p?'on':''}" onclick="fper='${p}';draw()">${l}</button>`).join('')}</div>
@@ -206,17 +210,19 @@ function ventaSheet(){const owner=M.me.role==='owner',pb=ventaBoxes();
   sheet(`<h2>Venta de producto</h2><p class="sub">Se descuenta del stock y suma a las ganancias del día.</p>${owner?`<div class="field"><label>Vendió</label><select id="vb">${stOpts(M.me.id)}</select></div>`:''}
   ${pb||`<div class="group pad"><p class="hint">Todavía no hay productos cargados.${owner?' Cargalos con nombre, precio y stock en Ajustes → Productos.':' Pedile al dueño que los cargue.'}</p>${owner?'<button class="btn" style="width:100%;margin-top:8px" onclick="closeSheet();go(\'cfg\')">Ir a Ajustes</button>':''}</div>`}
   <p class="sub" id="vt" style="font-weight:600"></p>
+  ${typeof fidPick==='function'?fidPick():''}
   <div class="field"><label>Medio de pago</label><div class="seg" id="dp"><button class="on" data-v="efectivo">Efectivo</button><button data-v="transferencia">Transferencia</button></div></div>
   <p class="err" id="ve"></p><button class="btn primary" id="vbtn" onclick="saveVenta()">Registrar venta</button>`);
   document.querySelectorAll('#dp button').forEach(b=>b.onclick=()=>document.querySelectorAll('#dp button').forEach(x=>x.classList.toggle('on',x===b)));
   document.querySelectorAll('.pq').forEach(i=>i.oninput=vtot);
+  if(typeof fidPickInit==='function')fidPickInit();
 }
 let ventaBusy=false;
 async function saveVenta(force){
   if(ventaBusy)return;const p=pqSel();
   if(!p.length){$('ve').textContent='Elegí al menos un producto';return}
   ventaBusy=true;const b=$('vbtn');if(b)b.disabled=true;
-  try{await post('/sale',{products:p,pay:document.querySelector('#dp .on').dataset.v,staff:($('vb')||{}).value,force:force===true});closeSheet();await load();draw();toast('Venta registrada')}
+  try{await post('/sale',{products:p,pay:document.querySelector('#dp .on').dataset.v,staff:($('vb')||{}).value,client:window.FID_VC||undefined,force:force===true});closeSheet();await load();draw();toast('Venta registrada')}
   catch(e){if(e.data&&e.data.soft){ventaBusy=false;if(await confirmD(e.message+' ¿Registrar esta también?','Registrar igual'))await saveVenta(true)}else{const x=$('ve');if(x)x.textContent=e.message}}
   finally{ventaBusy=false;const b2=$('vbtn');if(b2)b2.disabled=false}
 }
@@ -261,7 +267,7 @@ async function delRec(id){if(!await confirmD('¿Borrar este gasto fijo? Los gast
 const mesTxt=ym=>['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][+ym.slice(5)-1]+' '+ym.slice(0,4);
 async function histSheet(){try{const r=await api('/admin/history');sheet(`<h2>Meses anteriores</h2><div class="group pad">${r.months.map(x=>`<div class="hrow"><span><b>${mesTxt(x.m)}</b><small>Ingresos ${fmt(x.income)} · Comisiones ${fmt(x.commissions)} · Gastos ${fmt(x.expenses)}</small></span><span style="text-align:right"><b style="color:${x.net<0?'var(--bad)':'inherit'}">${fmt(x.net)}</b><br><button class="linkbtn" onclick="exportMonth('${x.m}')">CSV</button></span></div>${(x.staff||[]).map(s=>`<div class="hrow" style="padding-left:14px"><span>${esc(s.name)}<small>${s.n} corte${s.n===1?'':'s'}</small></span><span style="text-align:right"><b>${fmt(s.s!=null?s.s:s.t)}</b>${s.role==='owner'?'':`<small>le tocó ${fmt(s.c)}</small>`}${s.p>0?`<small>+ ${fmt(s.p)} en productos (aparte)</small>`:''}</span></div>`).join('')}`).join('')}</div><p class="hint">Debajo de cada mes ves lo que facturó cada barbero en servicios (los productos van aparte, no suman) y lo que le tocó de comisión. Ganancia neta = ingresos − comisiones − gastos.</p>`)}catch(e){alertD(e.message)}}
 function exportMonth(ym){const last=new Date(Date.UTC(+ym.slice(0,4),+ym.slice(5),0)).getUTCDate();exportCsv(ym+'-01',ym===M.today.slice(0,7)?M.today:ym+'-'+String(last).padStart(2,'0'))}
-async function exportCsv(a,b){try{const r=await fetch(`/api/admin/export?from=${a}&to=${b}`,{credentials:'same-origin'});if(!r.ok){let m='No se pudo exportar';try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}const blob=await r.blob(),name=`movimientos-${a}-${b}.csv`,f=new File([blob],name,{type:'text/csv'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name})}catch(e){}}else{const l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download=name;document.body.appendChild(l);l.click();l.remove()}}catch(e){alertD(e.message)}}
+async function exportCsv(a,b){if(typeof finNeed==='function'&&finNeed())return;try{const r=await fetch(`/api/admin/export?from=${a}&to=${b}`,{credentials:'same-origin'});if(!r.ok){let m='No se pudo exportar';try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}const blob=await r.blob(),name=`movimientos-${a}-${b}.csv`,f=new File([blob],name,{type:'text/csv'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name})}catch(e){}}else{const l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download=name;document.body.appendChild(l);l.click();l.remove()}}catch(e){alertD(e.message)}}
 async function auditSheet(){try{const r=await api('/admin/audit'),t=a=>new Date(a.replace(' ','T')+'Z').toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});sheet(`<h2>Registro de cambios</h2>${r.items.length?`<div class="group pad">${r.items.map(i=>`<div class="hrow"><span><b>${esc(i.action)}</b><small>${esc(i.detail||'')}</small><small>${esc(i.staff_name||'')} · ${t(i.at)}</small></span></div>`).join('')}</div>`:empty('Todavía no hay movimientos')}<p class="hint">Se muestran los últimos 100 movimientos.</p>`)}catch(e){alertD(e.message)}}
 async function saveExp(id){try{await post('/admin/expense',{id,concept:$('xc').value,category:$('xk').value,amount:$('xm').value,date:$('xd').value,cash:$('xcash').checked});closeSheet();await load();draw();toast('Gasto actualizado')}catch(e){$('xe').textContent=e.message}}
 async function delExp(id){if(!await confirmD('¿Borrar este gasto? No se puede deshacer.','Borrar',true))return;try{await post('/admin/expense/del',{id});closeSheet();await load();draw();toast('Gasto borrado')}catch(e){alertD(e.message)}}
@@ -512,7 +518,7 @@ async function syncDiscard(id){
   if(!await confirmD('¿Descartar este aviso? El turno queda solo en la barbería y no se vuelve a enviar a Santi.','Descartar',true))return;
   try{await post('/admin/sync/discard',{id});await load();draw()}catch(e){alertD(e.message)}
 }
-function backupNow(){location.href='/api/admin/backup';toast('Descargando la copia…');setTimeout(async()=>{try{await load();draw()}catch(e){}},4000)}
+function backupNow(){if(typeof finNeed==='function'&&finNeed())return;location.href='/api/admin/backup';toast('Descargando la copia…');setTimeout(async()=>{try{await load();draw()}catch(e){}},4000)}
 let DUPG=[];
 async function dupSheet(){
   try{const r=await api('/admin/clients/dups');DUPG=r.groups;
@@ -538,7 +544,7 @@ async function restorePick(f){
   }catch(e){alertD('Ese archivo no es una copia válida de esta app.')}
 }
 async function restoreGo(mode){
-  if(!RST)return;
+  if(!RST)return;if(typeof finNeed==='function'&&finNeed())return;
   if(mode==='replace'){const t=await dlg({msg:'Se borra lo cargado después de la copia. Escribí RESTAURAR para confirmar.',ok:'Restaurar',cancel:'Cancelar',input:true,danger:true});if(String(t||'').trim().toUpperCase()!=='RESTAURAR')return}
   else if(!await confirmD('Se vuelve a cargar lo que falta de la copia. No se pisa nada de lo que hoy existe.','Restaurar'))return;
   try{

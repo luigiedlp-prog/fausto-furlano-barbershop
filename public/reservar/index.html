@@ -18,7 +18,7 @@
 <main class="wrap">
   <header class="bar"><span class="who" id="who">Turnos online</span></header>
   <div id="app"></div>
-  <p class="hint" style="text-align:center;margin:18px 0 4px"><a href="/reservar/mis-turnos.html">Mis turnos / cancelar</a></p>
+  <p class="hint" style="text-align:center;margin:18px 0 4px"><a href="/reservar/mis-turnos.html">Mis turnos / cancelar</a><span id="lc" hidden> · <a href="/tarjeta/">Mi tarjeta de puntos</a></span></p>
   <footer class="credit"><a href="https://instagram.com/modus.grid" target="_blank" rel="noopener"><img src="/modusgrid.webp" alt="Logo de modus.grid" width="34" height="34"><span>Sistema hecho por <b>@modus.grid</b></span></a></footer>
 </main>
 <div id="toast" class="toast"></div>
@@ -162,5 +162,6 @@ function again(){sel={service:null,staff:null,date:data.today,time:null,name:'',
 start();
 </script>
 <script src="/fx-base.js"></script><script src="/reservar/reservar-fx.js"></script>
+<script>fetch('/api/loy/card').then(function(r){return r.json()}).then(function(d){if(d&&d.active){var e=document.getElementById('lc');if(e)e.hidden=false}}).catch(function(){})</script>
 </body>
 </html>

@@ -1,4 +1,6 @@
 // Barbería Pergamino · Cloudflare Worker + D1 (solo D1: sin KV ni R2)
+import { FIN_GATED, finGuard, finRoute, finState, finStrip } from './finpin.js';
+import { LOY_SCHEMA, loyCredit, loyReconcile, loyDrain, loyRoute } from './loyalty.js';
 const TZ = 'America/Argentina/Buenos_Aires';
 const J = (s, d, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
 const err = (s, m) => Object.assign(new Error(m), { status: s });
@@ -47,10 +49,11 @@ const SCHEMA = [
 `CREATE INDEX IF NOT EXISTS bp_exp_d ON bp_expenses(date)`,
 `CREATE INDEX IF NOT EXISTS bp_pay_d ON bp_payouts(date)`,
 ];
+SCHEMA.push(...LOY_SCHEMA); // módulo de fidelización (loyalty.js)
 
 const NEW_SERVICES = [['s1', 'Corte de cabello', 15000, 20, 'Corte a tu estilo', 'corte', 0], ['s2', 'Barba', 15000, 15, 'Afeitado contemporáneo', 'barba', 0], ['s3', 'Corte y barba', 17000, 20, 'Corte a tu estilo + afeitado contemporáneo', 'barba', 0], ['s4', 'Corte, barba y lavado', 22000, 30, 'Corte + afeitado contemporáneo + lavado', 'lavado', 0], ['s5', 'Servicio completo', 28000, 40, 'Corte, afeitado tradicional con toallas al vapor y lavado', 'afeitado', 0], ['s6', 'Tratamiento facial', 18000, 20, 'Mascarilla con vapor', 'facial', 1]]; // Precios de ejemplo: se cambian desde Gestión
 // Subí este valor cada vez que agregues una tabla, columna, índice o dato inicial en init(): así se vuelve a correr una vez.
-const SCHEMA_V = 'v9-multicontacto';
+const SCHEMA_V = 'v11-finpin';
 let ready = false;
 async function init(db) {
   if (ready) return;
@@ -66,6 +69,7 @@ async function init(db) {
   await db.prepare('CREATE INDEX IF NOT EXISTS bp_clients_w ON bp_clients(substr(whatsapp,-10))').run().catch(() => {});
   await db.prepare("INSERT OR IGNORE INTO bp_clients(id,name,whatsapp) VALUES('c_mostrador','Venta en mostrador','mostrador')").run();
   await db.prepare('ALTER TABLE bp_appts ADD COLUMN reminded INTEGER NOT NULL DEFAULT 0').run().catch(() => {});
+  await db.prepare('ALTER TABLE bp_sessions ADD COLUMN fin_until INTEGER NOT NULL DEFAULT 0').run().catch(() => {}); // PIN de Finanzas: hasta cuándo está desbloqueada esta sesión
   // Sincronización con el sistema de Santi: de dónde viene el turno y su id/versión allá.
   await db.prepare('ALTER TABLE bp_appts ADD COLUMN ext_src TEXT').run().catch(() => {});
   await db.prepare('ALTER TABLE bp_appts ADD COLUMN ext_id TEXT').run().catch(() => {});
@@ -889,10 +893,13 @@ async function route(req, db, u, p, env, ctx) {
     const x = pa.results[0];
     return J(200, { sig: x.n + '.' + x.r + '.' + x.s, unread: pb.results[0].n });
   }
+  if (p.startsWith('/api/loy/')) return loyRoute(LOYH, req, db, env, ctx, p, B, n);
   const [me, st] = await whoCfg(req, db); if (!me) throw err(401, 'Sesión vencida');
+  if (p.startsWith('/api/fin/')) return finRoute(LOYH, req, db, p, B, me); // PIN de Finanzas (finpin.js)
+  if (me.role === 'owner' && FIN_GATED.test(p)) await finGuard(LOYH, db, req); // finanzas, caja, pagos, copias: solo con el PIN de Finanzas puesto
   if (p === '/api/me') return J(200, await meData(db, me, st, n));
   if (p === '/api/boot') { // todo lo que Gestión necesita al abrir, en una sola petición
-    const [m, a] = await Promise.all([meData(db, me, st, n), me.role === 'owner' ? adminData(db, st, n) : null]);
+    const [m, a] = await Promise.all([meData(db, me, st, n), me.role === 'owner' ? adminSafe(req, db, st, n) : null]);
     return J(200, { ...m, admin: a });
   }
   if (p === '/api/appt/done' && req.method === 'POST') {
@@ -908,6 +915,7 @@ async function route(req, db, u, p, env, ctx) {
     if (!up.meta.changes) throw err(409, 'Ese turno ya fue cerrado');
     if (a.status === 'unrecorded') await holdBack(db, a.id);
     await db.prepare('UPDATE bp_clients SET visits=visits+1,total_spent=total_spent+?,last_visit=? WHERE id=?').bind(amt + pt.t, a.date, a.client_id).run();
+    await loyCredit(LOYH, env, db, ctx, a.id); // fidelización: suma la visita (una sola vez por turno) y avisa por push; nunca rompe el cierre del corte
     return J(200, { ok: true });
   }
   if (p === '/api/appt/status' && req.method === 'POST') {
@@ -985,6 +993,9 @@ async function route(req, db, u, p, env, ctx) {
       await db.batch([db.prepare("INSERT INTO bp_appts(id,client_id,staff_id,service_id,service_name,price,duration,date,time,kind,status,pay,amount,prod_total,prod_comm) VALUES(?,?,?,?,?,0,0,?,?,'venta','done',?,0,?,?)").bind(id, 'c_mostrador', sf.id, 'venta', 'Venta de productos', n.date, hm(n.min), pay, tot, comm), ...itemStmts(db, id, pl.rows)]);
     } catch (e) { await giveBack(db, pl.rows); throw e; }
     lowNotify(ctx, env, db, pl.low);
+    // Fidelización: si se indicó un cliente, la venta le suma puntos (la venta sigue guardada como de mostrador: caja y stock no cambian).
+    const lc = B.client ? await db.prepare("SELECT id FROM bp_clients WHERE id=? AND id!='c_mostrador'").bind(String(B.client)).first() : null;
+    if (lc) await loyCredit(LOYH, env, db, ctx, id, lc.id);
     return J(200, { ok: true, id, total: tot });
   }
   if (p === '/api/sale/void' && req.method === 'POST') {
@@ -1118,7 +1129,7 @@ async function route(req, db, u, p, env, ctx) {
     return J(200, { ok: true });
   }
   if (me.role !== 'owner') throw err(403, 'Solo el dueño puede ver esto');
-  if (p === '/api/admin') return J(200, await adminData(db, st, n));
+  if (p === '/api/admin') return J(200, await adminSafe(req, db, st, n));
   if (p === '/api/admin/sync/retry' && req.method === 'POST') { // vuelve a mandar a Santi un turno que no pudo cargarse
     const r = await db.prepare("SELECT a.status FROM bp_sync_out o LEFT JOIN bp_appts a ON a.id=o.appt_id WHERE o.appt_id=? AND o.estado='error'").bind(String(B.id || '')).first();
     if (!r) throw err(404, 'Ese aviso ya no existe');
@@ -1489,6 +1500,11 @@ async function route(req, db, u, p, env, ctx) {
   throw err(404, 'No encontrado');
 }
 
+// Utilidades que se le pasan al módulo de fidelización.
+// adminData sin lo financiero mientras el PIN de Finanzas no esté puesto.
+const adminSafe = async (req, db, st, n) => finStrip(await adminData(db, st, n), await finState(db, req));
+const LOYH = { J, err, uid, hash, who, pushReady, sendWebPush, pushToRef, cleanSub, audit };
+
 export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url), p = u.pathname;
@@ -1497,7 +1513,7 @@ export default {
     if (!env.DB) return J(500, { error: 'Falta el binding D1 llamado DB.' });
     if (req.method === 'POST' && p.startsWith('/api/admin/client')) dupC.t = 0;
     try { await init(env.DB); const res = await route(req, env.DB, u, p, env, ctx); if (req.method === 'POST' && p !== '/api/sync/turno' && syncOn(env) && env.SYNC_URL) ctx.waitUntil(syncFlushOut(env, env.DB).catch(e => console.error('SYNC_OUT_ERROR', String(e?.message || e)))); return res; }
-    catch (e) { if (/UNIQUE constraint failed/i.test(String(e && e.message))) return J(409, { error: 'Ese cliente ya tiene un turno con ese barbero a esa misma hora.' }); return J(e.status || 400, { error: e.message, ...(e.soft ? { soft: true } : {}), ...(e.late ? { late: true, fee: e.fee } : {}) }); }
+    catch (e) { if (/UNIQUE constraint failed/i.test(String(e && e.message))) return J(409, { error: 'Ese cliente ya tiene un turno con ese barbero a esa misma hora.' }); return J(e.status || 400, { error: e.message, ...(e.soft ? { soft: true } : {}), ...(e.late ? { late: true, fee: e.fee } : {}), ...(e.locked ? { locked: true, setup: !!e.setup } : {}) }); }
   },
   // Cron (wrangler.toml): recuerda por push los turnos de la próxima hora (al cliente, a su barbero y a los dueños) y reintenta los avisos pendientes.
   async scheduled(event, env, ctx) {
@@ -1513,6 +1529,7 @@ export default {
         await env.DB.prepare('DELETE FROM bp_tomb WHERE t<?').bind(Date.now() - 120 * 864e5).run().catch(() => {});
         await env.DB.prepare('DELETE FROM bp_limits WHERE t<?').bind(Date.now() - 86400000).run();
         await closeOld(env.DB);
+        await loyReconcile(env.DB).catch(e => console.error('LOY_RECONCILE', String(e?.message || e)));
         await env.DB.prepare("DELETE FROM bp_images WHERE created_at<datetime('now','-1 day') AND id NOT IN (SELECT photo FROM bp_services WHERE photo IS NOT NULL) AND id NOT IN (SELECT photo FROM bp_products WHERE photo IS NOT NULL) AND id NOT IN (SELECT v FROM bp_settings WHERE k='logo')").run();
         await env.DB.prepare("DELETE FROM bp_notif WHERE created_at<datetime('now','-60 day')").run();
       }
@@ -1526,6 +1543,7 @@ export default {
         await env.DB.prepare('UPDATE bp_appts SET reminded=1 WHERE id=?').bind(a.id).run();
       }
       await syncFlushOut(env, env.DB).catch(e => console.error('SYNC_OUT_ERROR', String(e?.message || e)));
+      await loyDrain(LOYH, env, env.DB).catch(e => console.error('LOY_DRAIN', String(e?.message || e)));
       await flushPush(env);
     })());
   },

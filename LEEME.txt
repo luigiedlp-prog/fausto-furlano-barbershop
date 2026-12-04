@@ -1,3 +1,8 @@
+PIN DE FINANZAS (v11): ver FINANZAS-PIN.md. Nuevos: finpin.js, public/gestion/finpin.js. Modificados: worker.js, schema.sql, public/gestion/{gestion.js,index.html}.
+PIN temporal de Finanzas: 3001 (cambiarlo desde Finanzas → Cambiar PIN). Los errores no bloquean por tiempo.
+
+FIDELIZACION (v10): ver FIDELIZACION.md. Archivos nuevos: loyalty.js, public/tarjeta/*, public/gestion/fidelizacion.js. Modificados: worker.js, schema.sql, public/sw.js, public/gestion/{gestion.js,index.html,qr.html}.
+
 Cambios (copiar sobre el repo respetando las carpetas):
 
   worker.js                        -> raíz. Caja de cualquier día + contactos libres con el mismo WhatsApp + buscador de clientes para barberos
