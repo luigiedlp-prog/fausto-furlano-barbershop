@@ -37,3 +37,8 @@ Causa: Gestión pedía `/api/boot` cada 15 s por dispositivo (35–60 consultas 
 - `public/desktop.css` (solo desde 820px y solo `/gestion`): contenido hasta 1320px (1560px en pantallas de 1700px+), tarjetas de turnos en grilla que se adapta (hora arriba de cada tarjeta, mismo alto, botón de WhatsApp sin cortarse), Mi día con "hoy" y "próximo turno" lado a lado, Agenda con barra de herramientas en una fila, Equipo en tarjetas alineadas, Clientes en 2-3 columnas con filtros y buscador en una fila, Finanzas con resumen en tres columnas y secciones en pares, Fidelidad en dos columnas, Ajustes en columnas, y ventanas emergentes más anchas con campos en dos columnas (horarios, ficha del cliente, formularios).
 - `public/gestion/gestion-fx.js`: una línea que pone `data-v` en `#app` según la pestaña, para que el CSS sepa en qué sección está. No toca la lógica.
 - En celular no cambia nada (todo está bajo `min-width:820px`). `sw.js`: caché `bp32`.
+
+## Mi día: Turnos, Fila y Productos en una fila (05/12/2026)
+- `public/gestion/gestion.js`: en `vDia()` las tres secciones quedaron dentro de un `<div class="trio">` (solo agrupa el HTML, no cambia datos ni funciones).
+- `public/desktop.css`: en PC van una al lado de la otra; las que no tienen nada ocupan poco lugar y las que tienen datos se reparten el resto. Con 3 o más turnos pendientes, Turnos ocupa todo el ancho en su propia fila. En celular no cambia nada.
+- `sw.js`: caché `bp33`.

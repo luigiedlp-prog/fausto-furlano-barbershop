@@ -53,10 +53,10 @@ function vDia(){
   return `${unr}<h1 class="title">Mi día</h1>${PUSH.card('banner')}
   <section class="today"><div class="d">${longDate(M.today)}</div><div class="m"><div><b>${t.length}</b><span>turnos</span></div><div><b>${f.length}</b><span>en fila</span></div><div><b>${M.earn.today.n}</b><span>hechos</span></div></div></section>
   ${n?`<div class="next now" style="margin-top:14px"><span class="t">${n.kind==='turno'?esc(n.time):'Fila'}</span><div class="mn"><span class="lb">${n.kind==='turno'?'Próximo turno':'Siguiente en la fila'}</span><b>${esc(n.cname)}</b><small>${esc(n.service_name)} · ${fmt(n.price)}</small></div><button class="qd" onclick="doneSheet('${n.id}')" aria-label="Hecho">${ico('check')}</button></div>`:''}
-  ${sec('Turnos',t.length+' pendientes',t.length?t.map(ev).join(''):empty('Sin turnos pendientes'))}
+  <div class="trio">${sec('Turnos',t.length+' pendientes',t.length?t.map(ev).join(''):empty('Sin turnos pendientes'))}
   ${sec('Fila','Orden de llegada',f.length?f.map(ev).join(''):empty('Nadie esperando'))}
   ${sec('Productos',pv.length?`${pu} vendido${pu===1?'':'s'} · ${fmt(pt)}`:'Ventas de hoy',`${pv.length?`<div class="group pad">${pv.map(prodRow).join('')}</div><p class="hint">Tocá una venta de mostrador para anularla. Para registrar una nueva, usá + Venta en Agenda.</p>`:empty('Todavía no se vendieron productos hoy')}`)}
-  ${c.length?sec('Cerrados hoy',c.length+'',c.map(ev).join('')):''}`;
+  </div>${c.length?sec('Cerrados hoy',c.length+'',c.map(ev).join('')):''}`;
 }
 function doneSheet(id){
   const a=findAppt(id);
