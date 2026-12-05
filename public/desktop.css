@@ -209,6 +209,7 @@
   html[data-role=admin] body:has(#tabbar:not(.hidden)){padding-left:76px}
   html[data-role=admin] .tabbar{width:76px;padding:24px 12px;overflow-x:hidden;white-space:nowrap;transition:width .28s cubic-bezier(.22,1,.36,1),box-shadow .28s}
   html[data-role=admin] .tab:focus-visible{outline-offset:-2px}
+  html[data-role=admin] .tab .tabbdg{top:5px;left:31px}
   html[data-role=admin] .tabbar:not(:hover):not(:focus-within) .tab{font-size:0}
   html[data-role=admin][data-theme] .tabbar:hover,html[data-role=admin][data-theme] .tabbar:focus-within{width:232px;box-shadow:14px 0 44px rgba(0,0,0,.55)!important}
   html[data-role=admin][data-theme=light] .tabbar:hover,html[data-role=admin][data-theme=light] .tabbar:focus-within{box-shadow:14px 0 40px rgba(60,40,0,.22)!important}

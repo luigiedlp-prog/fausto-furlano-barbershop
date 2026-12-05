@@ -122,3 +122,6 @@
 .linkbtn{background:none;border:0;padding:6px 0 0;font-size:13px;color:var(--gold-ink,#d4af5a);font-weight:600;cursor:pointer}
 
 .mini{background:#000;overflow:hidden;padding:0}.mini img{display:block}
+
+/* globito rojo con un 1 en la pestaña de Ajustes/Cuenta cuando faltan activar los avisos */
+.tab{position:relative}.tab .tabbdg{top:4px;left:calc(50% + 6px);right:auto;box-shadow:0 0 0 2px var(--bg,#0c0c0e)}

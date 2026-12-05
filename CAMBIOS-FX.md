@@ -42,3 +42,8 @@ Causa: Gestión pedía `/api/boot` cada 15 s por dispositivo (35–60 consultas 
 - `public/gestion/gestion.js`: en `vDia()` las tres secciones quedaron dentro de un `<div class="trio">` (solo agrupa el HTML, no cambia datos ni funciones).
 - `public/desktop.css`: en PC van una al lado de la otra; las que no tienen nada ocupan poco lugar y las que tienen datos se reparten el resto. Con 3 o más turnos pendientes, Turnos ocupa todo el ancho en su propia fila. En celular no cambia nada.
 - `sw.js`: caché `bp33`.
+
+## Avisos solo en Ajustes, con globito rojo (05/12/2026)
+- `public/gestion/gestion.js`: se sacó el banner "Activá los avisos" de Mi día. La tarjeta de avisos queda solo en Ajustes (en barberos, en Cuenta). Cuando faltan activar (o en iPhone falta instalar la app) aparece un globito rojo con un 1 en esa pestaña del menú, igual al de las notificaciones; se va solo al activarlos.
+- `public/gestion/gestion.css` y `public/desktop.css`: estilo/posición del globito (celular y PC).
+- `sw.js`: caché `bp34`.

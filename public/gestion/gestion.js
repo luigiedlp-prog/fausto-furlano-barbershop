@@ -19,13 +19,16 @@ async function login(){
 }
 async function doLogin(){try{await post('/login',{staff:$('ls').value,pin:$('lp').value});tab='dia';await load();draw();PUSH.init(true)}catch(e){$('le').textContent=e.message}}
 async function logout(){await PUSH.release();await post('/logout');M=A=AG=null;closeSheet();login()}
+const pushTab=()=>M&&M.me&&M.me.role==='owner'?'cfg':'mi';
+const pushPend=()=>PUSH.state==='off'||PUSH.state==='ios-install';
+const pushBdg=t=>t===pushTab()&&pushPend()?'<span class="nbadge tabbdg" aria-label="1 aviso pendiente de activar">1</span>':'';
 const tabsFor=()=>M.me.role==='owner'?['dia','ag','eq','cli','fin','fid','cfg']:['dia','ag','gan','mi'];
 function go(t){tab=t;draw();scrollTo(0,0);if(t==='fin'&&typeof finEnter==='function')finEnter()}
 function draw(){
   const ts=tabsFor();if(!ts.includes(tab))tab='dia';
   $('bn').textContent=M.me.name+' · Gestión';$('miniLogo').innerHTML=M.logo?`<img src="/api/img/${M.logo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:`<img src="/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;$('outBtn').classList.remove('hidden');$('bellBtn').classList.remove('hidden');badge(M.notif);$('tabbar').classList.remove('hidden');
   $('tabs').style.setProperty('--n',ts.length);
-  $('tabs').innerHTML=ts.map(t=>`<button class="tab ${tab===t?'active':''}" onclick="go('${t}')">${ico(TABS[t][1])}${TABS[t][0]}</button>`).join('');
+  $('tabs').innerHTML=ts.map(t=>`<button class="tab ${tab===t?'active':''}" onclick="go('${t}')">${ico(TABS[t][1])}${TABS[t][0]}${pushBdg(t)}</button>`).join('');
   $('app').innerHTML=({dia:vDia,gan:vGan,eq:vEq,cli:vCli,fin:vFin,cfg:vCfg,fid:vFid,ag:vAg,mi:vMi}[tab])();
 }
 function sheet(h){$('sheet').innerHTML='<div class="handle"></div>'+h;$('overlay').classList.add('show')}
@@ -50,7 +53,7 @@ function vDia(){
   const t=M.day.filter(a=>a.kind==='turno'&&a.status==='pending').sort((a,b)=>a.time.localeCompare(b.time)),f=M.day.filter(a=>a.kind==='fila'&&a.status==='pending'),c=M.day.filter(a=>a.status!=='pending'&&a.kind!=='venta'),n=t[0]||f[0],pv=M.day.filter(a=>a.status==='done'&&(a.items||[]).length).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))),pu=pv.reduce((t,a)=>t+a.items.reduce((s,i)=>s+i.qty,0),0),pt=pv.reduce((t,a)=>t+a.items.reduce((s,i)=>s+i.qty*i.price,0),0);
   const empty=x=>`<div class="group"><div class="empty"><b>${x}</b></div></div>`;
   const unr=M.unrec&&M.unrec.n?`<div class="group pad" style="margin-bottom:12px"><b>${M.unrec.n} turno${M.unrec.n===1?'':'s'} sin registrar</b><p class="hint">Quedaron pendientes de días anteriores. Marcá si se hicieron, si faltó el cliente o si se cancelaron.</p><button class="btn" onclick="agDate='${M.unrec.d}';AG=null;go('ag')">Ver el último</button></div>`:'';
-  return `${unr}<h1 class="title">Mi día</h1>${PUSH.card('banner')}
+  return `${unr}<h1 class="title">Mi día</h1>
   <section class="today"><div class="d">${longDate(M.today)}</div><div class="m"><div><b>${t.length}</b><span>turnos</span></div><div><b>${f.length}</b><span>en fila</span></div><div><b>${M.earn.today.n}</b><span>hechos</span></div></div></section>
   ${n?`<div class="next now" style="margin-top:14px"><span class="t">${n.kind==='turno'?esc(n.time):'Fila'}</span><div class="mn"><span class="lb">${n.kind==='turno'?'Próximo turno':'Siguiente en la fila'}</span><b>${esc(n.cname)}</b><small>${esc(n.service_name)} · ${fmt(n.price)}</small></div><button class="qd" onclick="doneSheet('${n.id}')" aria-label="Hecho">${ico('check')}</button></div>`:''}
   <div class="trio">${sec('Turnos',t.length+' pendientes',t.length?t.map(ev).join(''):empty('Sin turnos pendientes'))}
@@ -493,7 +496,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('pageshow',dayCheck);
 
 /* ---- Avisos push: al llegar uno (o volver a la app) se actualiza la campana y, si no hay nada abierto, la pantalla ---- */
-PUSH.onchange=()=>{if(M&&!$('overlay').classList.contains('show')&&['dia','mi','cfg'].includes(tab))draw()};
+PUSH.onchange=()=>{if(M&&!$('overlay').classList.contains('show')&&['dia','mi','cfg'].includes(tab))draw();else if(M)document.querySelectorAll('#tabs .tab').forEach(b=>{const t=(b.getAttribute('onclick')||'').slice(4,-2),has=b.querySelector('.tabbdg');if(t===pushTab()&&pushPend()){if(!has)b.insertAdjacentHTML('beforeend',pushBdg(t))}else if(has)has.remove()})};
 function pushRefresh(){if(!M)return;api('/notifs?count=1').then(r=>badge(r.unread)).catch(()=>{});
   if($('overlay').classList.contains('show')||!['dia','ag'].includes(tab))return;
   load().then(()=>{if(tab==='ag'){AG=null;return loadAg().then(draw)}draw()}).catch(()=>{})}
