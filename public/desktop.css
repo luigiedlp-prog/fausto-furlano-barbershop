@@ -203,18 +203,151 @@
   html[data-role=client] body.room.onescreen #prods .sechead span{display:none}
 }
 
+/* Menú lateral de Gestión en PC (mouse): solo iconos; al pasar el mouse (o navegar con el teclado) se despliega con los textos por encima del contenido.
+   Tablets anchas sin mouse conservan el menú completo de siempre. */
+@media (min-width:820px) and (hover:hover) and (pointer:fine){
+  html[data-role=admin] body:has(#tabbar:not(.hidden)){padding-left:76px}
+  html[data-role=admin] .tabbar{width:76px;padding:24px 12px;overflow-x:hidden;white-space:nowrap;transition:width .28s cubic-bezier(.22,1,.36,1),box-shadow .28s}
+  html[data-role=admin] .tab:focus-visible{outline-offset:-2px}
+  html[data-role=admin] .tabbar:not(:hover):not(:focus-within) .tab{font-size:0}
+  html[data-role=admin][data-theme] .tabbar:hover,html[data-role=admin][data-theme] .tabbar:focus-within{width:232px;box-shadow:14px 0 44px rgba(0,0,0,.55)!important}
+  html[data-role=admin][data-theme=light] .tabbar:hover,html[data-role=admin][data-theme=light] .tabbar:focus-within{box-shadow:14px 0 40px rgba(60,40,0,.22)!important}
+}
 @media (min-width:820px) and (hover:hover){
   html[data-role=admin] .tab:not(.active):hover{background:rgba(128,128,128,.12);color:inherit}
   button,.btn,.svc,.time{cursor:pointer}
 }
-@media (min-width:1280px){
-  /* Gestión: listas largas en dos columnas (turnos de la agenda y barberos de Equipo) para no recorrer una columna interminable */
-  html[data-role=admin] *:has(>.appt){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-items:start}
-  html[data-role=admin] *:has(>.appt)>:not(.appt){grid-column:1/-1}
-  html[data-role=admin] .appt .ev>.btn{font-size:14.5px;padding:0 8px;white-space:nowrap}
-  html[data-role=admin] #app:has(>.sec .hrow){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;align-items:start}
-  html[data-role=admin] #app:has(>.sec .hrow)>*{grid-column:1/-1}
-  html[data-role=admin] #app:has(>.sec .hrow)>.sec{grid-column:auto}
-  /* Mi día con ventas de productos: #app ya va en dos columnas, así que las listas de turnos (Turnos, Fila, Cerrados hoy) quedan en una sola columna y no se aprietan */
-  html[data-role=admin] #app:has(>.sec .hrow) .sec:has(>.appt){display:block}
+
+/* ===== Gestión en PC: aprovechar el ancho, tarjetas alineadas, tablas/listas en columnas y formularios en dos columnas =====
+   Solo desde 820px y solo en /gestion (data-role=admin). El atributo data-v de #app lo pone gestion-fx.js según la pestaña. En celular no cambia nada. */
+@media (min-width:820px){
+  html[data-role=admin] .wrap{max-width:1320px;padding-left:36px;padding-right:36px}
+  html[data-role=admin] .title{margin:6px 0 16px}
+  html[data-role=admin] a.btn{text-decoration:none}
+  html[data-role=admin] a.btn[style*="display:block"]{display:flex!important;align-items:center;justify-content:center}
+  /* avisos: el botón no se estira a todo el ancho */
+  html[data-role=admin] #app:not([data-v=login])>.group.pad>.btn{display:inline-flex;width:auto;min-width:200px;padding:0 28px}
+
+  /* grilla base de 12 columnas (todas las pestañas menos Ajustes y el login) */
+  html[data-role=admin] #app:where([data-v]:not([data-v=login]):not([data-v=cfg])){display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;align-items:start}
+  html[data-role=admin] #app:where([data-v]:not([data-v=login]):not([data-v=cfg]))>:where(*){grid-column:1/-1;min-width:0}
+  html[data-role=admin] #app[data-v]>.btn{justify-self:start}
+
+  /* tarjetas de turnos: grilla que se adapta al ancho, hora arriba de cada tarjeta, todas del mismo alto */
+  html[data-role=admin] .sec:has(>.appt){display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px 20px;align-items:stretch}
+  html[data-role=admin] .sec:has(>.appt)>:not(.appt){grid-column:1/-1}
+  html[data-role=admin] .appt{margin:0;flex-direction:column;gap:6px;min-width:0}
+  html[data-role=admin] .appt .tm{width:auto;padding:0 4px;font-size:16px;color:var(--gold2,#ecd08a)}
+  html[data-role=admin] .appt .ev{flex:1;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-role=admin] .ev>.btn{white-space:normal;line-height:1.15;font-size:15px;padding:6px 10px}
+  html[data-role=admin] a.btn[href*="wa.me"]{white-space:normal;font-size:15px;padding:6px 10px}
+  html[data-role=admin] .ev .evacts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-role=admin] .ev .evacts .go{grid-column:1/-1}
+
+  /* ---------- Mi día ---------- */
+  html[data-role=admin] #app[data-v=dia]>.today{grid-column:1/8;margin:0}
+  html[data-role=admin] #app[data-v=dia]>.next{grid-column:8/13;margin:0!important;align-self:stretch}
+  html[data-role=admin] #app[data-v=dia]>.today:not(:has(+.next)){grid-column:1/-1}
+  html[data-role=admin] #app[data-v=dia]>.today+.next{grid-row:auto}
+  html[data-role=admin] #app[data-v=dia]>.group.pad{margin-bottom:14px!important}
+  html[data-role=admin] #app[data-v=dia] .sec>.group:not(.pad){max-width:none}
+
+  /* ---------- Agenda ---------- */
+  html[data-role=admin] #app[data-v=ag]>.title{grid-column:1/7;grid-row:1;align-self:center;margin:6px 0 18px}
+  html[data-role=admin] #app[data-v=ag]>.agnav{grid-column:7/13;grid-row:1;margin:0 0 12px;align-self:center}
+  html[data-role=admin] #app[data-v=ag]>.agnav .agd b{font-size:18px}
+  html[data-role=admin] #app[data-v=ag]>.btn[onclick^="agSet"]{margin:0 0 12px}
+  html[data-role=admin] #app[data-v=ag]>.field{grid-column:span 3;margin:0 0 14px;align-self:end}
+  html[data-role=admin] #app[data-v=ag]>.cg-link{grid-column:span 3;margin:0 0 14px!important;align-self:end;width:auto!important;min-height:48px}
+  html[data-role=admin] #app[data-v=ag]>.row2{grid-column:span 6;grid-template-columns:repeat(4,minmax(0,1fr))!important;margin:0 0 14px;align-self:end}
+  html[data-role=admin] #app[data-v=ag]>.row2 .btn{margin:0;min-height:48px;font-size:14px;padding:0 8px;letter-spacing:.06em}
+  html[data-role=admin] #app[data-v=ag]>.blk{margin-bottom:10px}
+
+  /* ---------- Equipo ---------- */
+  html[data-role=admin] #app[data-v=eq]{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))!important;column-gap:22px}
+  html[data-role=admin] #app[data-v=eq]>*{grid-column:auto}
+  html[data-role=admin] #app[data-v=eq]>.title,html[data-role=admin] #app[data-v=eq]>.today,html[data-role=admin] #app[data-v=eq]>.btn{grid-column:1/-1}
+  html[data-role=admin] #app[data-v=eq]>.sec{margin-top:22px;align-self:stretch;display:flex;flex-direction:column}
+  html[data-role=admin] #app[data-v=eq]>.sec>.group{flex:1;display:flex;flex-direction:column}
+  html[data-role=admin] #app[data-v=eq]>.sec>.group>.btn{margin-top:auto!important;width:100%}
+  html[data-role=admin] #app[data-v=eq]>.sec>.group>.hrow:last-of-type{margin-bottom:12px}
+  html[data-role=admin] #app[data-v=eq]>.btn{margin-top:22px!important;min-width:260px}
+
+  /* ---------- Clientes ---------- */
+  html[data-role=admin] #app[data-v=cli]>.title{grid-column:1/8;margin-bottom:4px}
+  html[data-role=admin] #app[data-v=cli]>.sub{margin:0 0 16px!important}
+  html[data-role=admin] #app[data-v=cli]>.seg{grid-column:1/8;margin:0 0 14px!important;align-self:center}
+  html[data-role=admin] #app[data-v=cli]>.search{grid-column:8/13;margin:0 0 14px}
+  html[data-role=admin] #app[data-v=cli]>#cl{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px 18px}
+  html[data-role=admin] #cl .lrow{width:auto;background:var(--gl)!important;border:1px solid var(--gl-bd)!important;border-radius:16px;box-shadow:inset 0 1px 0 var(--gl-hi),var(--gl-sh)}
+  html[data-role=admin] #cl .lrow::before{display:none}
+  html[data-role=admin] #cl .lrow:hover{border-color:var(--gold,#d4af5a)!important}
+  html[data-role=admin] #cl>.empty{grid-column:1/-1}
+
+  /* ---------- Finanzas ---------- */
+  html[data-role=admin] #app[data-v=fin]>div[style*="justify-content:flex-end"]{margin:0 0 4px!important}
+  html[data-role=admin] #app[data-v=fin]>.today{grid-column:1/8;grid-row:span 2;margin:0;align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+  html[data-role=admin] #app[data-v=fin]>.seg{grid-column:8/13;margin:0!important}
+  html[data-role=admin] #app[data-v=fin]>.btn.primary{grid-column:8/13;width:100%!important;margin:12px 0 0!important;padding:0 16px;justify-self:stretch}
+  html[data-role=admin] #app[data-v=fin]>.group.pad:has(>.hrow:first-child){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px!important;column-gap:0}
+  html[data-role=admin] #app[data-v=fin]>.group.pad>.hrow{flex-direction:column;border-bottom:0;padding:6px 18px;gap:6px}
+  html[data-role=admin] #app[data-v=fin]>.group.pad>.hrow+.hrow{border-left:1px solid var(--line2)}
+  html[data-role=admin] #app[data-v=fin]>.group.pad>.hrow b{font-size:26px}
+  html[data-role=admin] #app[data-v=fin]>.sec{grid-column:span 6;align-self:stretch;display:flex;flex-direction:column}
+  html[data-role=admin] #app[data-v=fin]>.sec>.group{flex:1}
+  html[data-role=admin] #app[data-v=fin]>.sec:last-child{grid-column:1/-1}
+  html[data-role=admin] #app[data-v=fin]>.sec:last-child>.group{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+  html[data-role=admin] #app[data-v=fin]>.sec:last-child>.group .lrow+.lrow::before{display:none}
+  html[data-role=admin] #app[data-v=fin] .group.pad:has(#gc){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-content:start}
+  html[data-role=admin] #app[data-v=fin] .group.pad:has(#gc)>*{grid-column:1/-1}
+  html[data-role=admin] #app[data-v=fin] .group.pad:has(#gc)>.field{grid-column:auto}
+  html[data-role=admin] #app[data-v=fin] .group.pad:has(#gc)>.field:first-child{margin-top:0}
+  html[data-role=admin] #app[data-v=fin] .group.pad:has(#gc)>.field:nth-child(2){margin-top:0}
+  html[data-role=admin] #app[data-v=fin] .group.pad:has(#gc) .btn{width:auto!important;min-width:220px;justify-self:start}
+
+  /* ---------- Fidelidad ---------- */
+  html[data-role=admin] #app[data-v=fid]{grid-template-columns:minmax(0,7fr) minmax(0,5fr)!important;column-gap:24px}
+  html[data-role=admin] #app[data-v=fid]>.title{grid-column:1/-1}
+  html[data-role=admin] #app[data-v=fid]>.sec{grid-column:2;margin-top:0;margin-bottom:22px}
+  html[data-role=admin] #app[data-v=fid]>.sec:nth-of-type(1){grid-column:1;grid-row:2/span 3}
+  html[data-role=admin] #app[data-v=fid] .group.pad:has(#fo){display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);column-gap:16px}
+  html[data-role=admin] #app[data-v=fid] .group.pad:has(#fo)>*{grid-column:1/-1}
+  html[data-role=admin] #app[data-v=fid] .group.pad:has(#fo)>.field:nth-child(-n+2){grid-column:auto;margin-top:0}
+  html[data-role=admin] #app[data-v=fid] .group.pad:has(#fo) .btn{width:auto!important;min-width:240px;justify-self:start}
+  html[data-role=admin] #app[data-v=fid] .group.pad a.btn{display:flex!important;width:100%}
+
+  /* ---------- Ajustes: columnas que se acomodan solas ---------- */
+  html[data-role=admin] #app[data-v=cfg]{column-width:380px;column-gap:26px}
+  html[data-role=admin] #app[data-v=cfg]>.title,html[data-role=admin] #app[data-v=cfg]>.group.pad:not(:has(.lrow)){column-span:all}
+  html[data-role=admin] #app[data-v=cfg]>.sec{break-inside:avoid;margin-top:0;margin-bottom:22px;display:block}
+  html[data-role=admin] #app[data-v=cfg]>.sec .btn{width:100%}
+  html[data-role=admin] #app[data-v=cfg] .pcard{break-inside:avoid}
+
+  /* ---------- Ganancias y Cuenta (barberos) ---------- */
+  html[data-role=admin] #app[data-v=gan]>.today{grid-column:1/-1;margin:0}
+  html[data-role=admin] #app[data-v=gan]>.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-role=admin] #app[data-v=mi]>.group{grid-column:1/8}
+  html[data-role=admin] #app[data-v=mi]>.group.pad{grid-column:1/8}
+
+  /* ---------- Ventanas emergentes: más anchas, con los campos en dos columnas ---------- */
+  .sheet{max-width:720px}
+  .sheet:has(.field+.field){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;align-content:start}
+  .sheet:has(.field+.field)>*{grid-column:1/-1}
+  .sheet:has(.field+.field)>.field{grid-column:auto}
+  .sheet:has(.field+.field)>.field:has(textarea,.seg,.svpick,.hhead,#lgp,#vph,#ph,#lgf,[id^=ft],.exs,.pq),
+  .sheet:has(.field+.field)>.field:has(label.hhead){grid-column:1/-1}
+  .sheet:has(.field+.field)>.field:first-of-type{margin-top:14px}
+  .sheet .btn.primary{justify-self:stretch}
+  /* horarios de atención: los 7 días en dos columnas */
+  .sheet:has(.hday)>.hday{grid-column:auto;margin:0 0 10px}
+  /* ficha del cliente: los 4 mensajes de WhatsApp en dos columnas */
+  .sheet:has(>a.btn[href*="wa.me"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;align-content:start}
+  .sheet:has(>a.btn[href*="wa.me"])>*{grid-column:1/-1}
+  .sheet:has(>a.btn[href*="wa.me"])>a.btn[href*="wa.me"]{grid-column:auto}
+}
+@media (min-width:1700px){
+  html[data-role=admin] .wrap{max-width:1560px}
+  html[data-role=admin] #app[data-v=fin]>.sec{grid-column:span 4}
+  html[data-role=admin] #app[data-v=fin]>.sec:last-child{grid-column:1/-1}
+  html[data-role=admin] .sec:has(>.appt){grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
 }

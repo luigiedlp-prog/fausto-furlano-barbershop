@@ -6,7 +6,7 @@ html[data-role=client][data-theme=dark]{--bgbase:transparent;--vig:.35}
 html[data-theme] .dock,html[data-theme] .ticket,html[data-theme] .place{
   background:var(--gl)!important;border:1px solid var(--gl-bd)!important;-webkit-backdrop-filter:var(--bl);backdrop-filter:var(--bl);
   box-shadow:inset 0 1px 0 var(--gl-hi),inset 0 -1px 0 var(--gl-lo),var(--gl-sh)!important}
-html:not(.fx-long)[data-theme] .dock{background:var(--spec),var(--gl)!important}
+@media (hover:none),(pointer:coarse){html:not(.fx-long)[data-theme] .dock{background:var(--spec),var(--gl)!important}}
 html[data-theme] .dock{-webkit-backdrop-filter:var(--bl-o);backdrop-filter:var(--bl-o)}
 html[data-theme] .time,html[data-theme] .pill,html[data-theme] .contact a,html[data-theme] .qty button{
   background:var(--gl-in)!important;border:1px solid var(--gl-bd);box-shadow:inset 0 1px 0 var(--gl-hi)}

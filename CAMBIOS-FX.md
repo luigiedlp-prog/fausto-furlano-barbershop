@@ -26,3 +26,14 @@ Causa: Gestión pedía `/api/boot` cada 15 s por dispositivo (35–60 consultas 
 - Índices nuevos (se crean solos en el primer cron de las :00): `bp_appts_pend`, `bp_items_held`, `bp_notif_pushed`, `bp_sync_et`.
 - El aviso de contactos repetidos se calcula como mucho cada 10 min (y al editar clientes).
 - `sw.js`: cache `bp26` para que los celulares tomen el JS nuevo.
+
+## Sin brillo del mouse, menú lateral compacto y más contraste (04/12/2026)
+- **Brillo que seguía al mouse**: quitado en todas las páginas (`fx-base.js` ya no escucha el mouse; el reflejo `--spec` solo se aplica en pantallas táctiles, donde sigue la inclinación del celular). Archivos: `fx-base.js`, `fx-base.css`, `reservar/reservar-fx.css`.
+- **Gestión en PC (mouse)**: el menú lateral muestra solo iconos (76px) y se despliega con los textos al pasar el mouse o al navegar con el teclado, por encima del contenido (que no se mueve). En celular y en tablets sin mouse no cambia nada. Archivo: `desktop.css`.
+- **Contraste**: fondos más oscuros, textos secundarios más claros, bordes y vidrio más marcados, botones secundarios con borde visible, foco con aro dorado. Archivos: `app.css`, `fx-base.css`, `tarjeta/tarjeta.css`.
+- `sw.js`: caché `bp31` para que los celulares tomen los estilos nuevos. Worker y D1: sin cambios.
+
+## Gestión en PC: layout y aprovechamiento del ancho (04/12/2026)
+- `public/desktop.css` (solo desde 820px y solo `/gestion`): contenido hasta 1320px (1560px en pantallas de 1700px+), tarjetas de turnos en grilla que se adapta (hora arriba de cada tarjeta, mismo alto, botón de WhatsApp sin cortarse), Mi día con "hoy" y "próximo turno" lado a lado, Agenda con barra de herramientas en una fila, Equipo en tarjetas alineadas, Clientes en 2-3 columnas con filtros y buscador en una fila, Finanzas con resumen en tres columnas y secciones en pares, Fidelidad en dos columnas, Ajustes en columnas, y ventanas emergentes más anchas con campos en dos columnas (horarios, ficha del cliente, formularios).
+- `public/gestion/gestion-fx.js`: una línea que pone `data-v` en `#app` según la pestaña, para que el CSS sepa en qué sección está. No toca la lógica.
+- En celular no cambia nada (todo está bajo `min-width:820px`). `sw.js`: caché `bp32`.

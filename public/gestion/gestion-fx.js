@@ -23,6 +23,7 @@
   }
   new MutationObserver(function(){
     var t=document.querySelector('.tab.active'),key=t?t.textContent:'login',fresh=key!==last;last=key;
+    app.setAttribute('data-v',{'Mi día':'dia','Agenda':'ag','Equipo':'eq','Clientes':'cli','Finanzas':'fin','Fidelidad':'fid','Ajustes':'cfg','Ganancias':'gan','Cuenta':'mi'}[key.trim()]||'login');
     tag();
     var long=/Clientes|Finanzas/.test(key)||app.querySelectorAll('.hrow,.lrow').length>30;R.classList.toggle('fx-long',long);
     if(fresh&&!calm){if(!long)app.classList.add('fx-go');clearTimeout(tm);tm=setTimeout(function(){app.classList.remove('fx-go')},1700)}

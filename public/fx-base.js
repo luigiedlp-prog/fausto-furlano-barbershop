@@ -30,7 +30,7 @@
     dispatchEvent(new CustomEvent('fx:toast',{detail:d}));
   }).observe(ta,{attributes:true,attributeFilter:['class']});
 
-  // Reflejo del vidrio: sigue la inclinación del celular (o el mouse en compu)
+  // Reflejo del vidrio: sigue la inclinación del celular (el brillo que seguía al mouse en PC se quitó)
   if(!low&&!calm){
     var mx=30,my=0,t0=0;
     var spec=function(x,y){var n=performance.now();if(n-t0<45)return;x=Math.round(Math.max(0,Math.min(100,x)));y=Math.round(Math.max(-10,Math.min(70,y)));if(x===mx&&y===my)return;t0=n;mx=x;my=y;R.style.setProperty('--mx',x+'%');R.style.setProperty('--my',y+'%')};
@@ -40,7 +40,6 @@
     if(D&&typeof D.requestPermission==='function'){
       document.addEventListener('pointerdown',function ask(){document.removeEventListener('pointerdown',ask);D.requestPermission().then(function(r){if(r==='granted')listen()}).catch(function(){})},{passive:true});
     }else if(D)listen();
-    addEventListener('pointermove',function(e){if(e.pointerType==='mouse')spec(e.clientX/innerWidth*100,e.clientY/innerHeight*70)},{passive:true});
   }
 
   // "Cargando…" -> esqueleto en vidrio (se saca solo cuando llega el contenido)
