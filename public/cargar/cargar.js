@@ -1,7 +1,7 @@
 /* Cargar turno · página aparte (/cargar/) para cargar turnos o fila rápido, con estado al guardar.
    Usa la misma sesión de gestión (cookie del mismo sitio) y los mismos pedidos del panel: /boot, /appt/create, /queue/add, /appt/done y /appt/status. */
 (function(){
-  var FOUND={},ftT=0,ftN=0,CG=null,M=null,A=null,TZ='America/Argentina/Buenos_Aires';
+  var FOUND={},ftT=0,ftN=0,CG=null,CANJE=null,M=null,A=null,TZ='America/Argentina/Buenos_Aires';
   var addDay=function(d,n){var x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
   var load=async function(){var r=await api('/boot');A=r.admin||null;delete r.admin;M=r};
   var render=function(){$('app').innerHTML=window.vCargar()};
@@ -14,9 +14,19 @@
   var prods=function(){return (M.products||[]).filter(function(p){return p.active!==0&&p.active!==false})};
   var nowT=function(){var t=new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:TZ}).split(':'),h=+t[0],m=+t[1];return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')};
   var total=function(){var s=M.services.find(function(x){return x.id===CG.service});return (s?s.price:0)+CG.extras.reduce(function(t,id){return t+((M.services.find(function(x){return x.id===id})||{}).price||0)},0)};
+  /* Precio a cobrar: lista menos el % del beneficio canjeado (si se llegó desde Fidelidad → Canjear) */
+  var cur=function(){var t=total();return CG&&CG.disc?Math.round(t*(100-CG.disc)/100):t};
+  /* /cargar/?cliente=ID&desc=20&beneficio=Nombre → viene de un canje: cliente y descuento ya cargados */
+  function readCanje(){try{var q=new URLSearchParams(location.search),id=q.get('cliente');if(!id)return;var d=parseInt(q.get('desc'),10);CANJE={id:id,pct:d>=0&&d<=100?d:0,name:String(q.get('beneficio')||'').slice(0,60)};history.replaceState(null,'',location.pathname)}catch(e){}}
   function init(){
     var s=svs()[0],tm=team(),me=tm.find(function(t){return t.id===M.me.id})||tm[0];
-    CG={mode:'turno',staff:owner()?(me?me.id:''):M.me.id,service:s?s.id:'',extras:[],prods:{},dayk:'hoy',date:M.today,time:nowT(),name:'',wa:'',price:s?s.price:'',status:'pending',pay:'efectivo',cid:'',fresh:false,busy:false};
+    CG={mode:'turno',staff:owner()?(me?me.id:''):M.me.id,service:s?s.id:'',extras:[],prods:{},dayk:'hoy',date:M.today,time:nowT(),name:'',wa:'',price:s?s.price:'',status:'pending',pay:'efectivo',cid:'',fresh:false,busy:false,disc:0,benefit:''};
+    if(CANJE){
+      var cc=A&&A.clients?A.clients.find(function(x){return x.id===CANJE.id}):null;
+      CG.disc=CANJE.pct;CG.benefit=CANJE.name||'Beneficio';
+      if(cc){CG.name=cc.name;CG.wa=displayWA(cc.whatsapp).replace(/^\+54 9 /,'');CG.cid=cc.id}
+      CG.price=cur();
+    }
   }
   var chip=function(g,v,l,sub){return '<button type="button" class="cg-chip" data-g="'+g+'" data-v="'+esc(v)+'" onclick="CGX.pick(\''+g+'\',\''+esc(v)+'\')"><b>'+l+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</button>'};
   var segb=function(g,v,l){return '<button type="button" data-g="'+g+'" data-v="'+v+'" onclick="CGX.pick(\''+g+'\',\''+v+'\')">'+l+'</button>'};
@@ -25,6 +35,7 @@
     if(!CG)init();
     var P=prods();
     var h='<div class="cg-top"><h1 class="title">Cargar turno</h1><div class="seg cg-mode">'+segb('mode','turno','Con turno')+segb('mode','fila','Sin turno · fila')+'</div></div><div class="cg-cols"><div class="cg-col">'
+    +(CG.benefit?'<div class="cg-canje"><b>Beneficio canjeado · '+esc(CG.benefit)+'</b><span id="cg-cj"></span></div>':'')
     +'<section class="sec" style="margin-top:18px"><div class="sechead"><b>Servicio</b><span id="cg-tot"></span></div><div class="cg-grid">'+svs().map(function(s){return chip('service',s.id,esc(s.name),fmt(s.price))}).join('')+'</div>'
     +(ads().length?'<div class="cg-row" style="margin-top:10px">'+ads().map(function(a){return chip('extra',a.id,'+ '+esc(a.name),fmt(a.price))}).join('')+'</div>':'')+'</section>'
     +(owner()?'<section class="sec" id="cg-stf"><div class="sechead"><b id="cg-stl">Barbero</b><span></span></div><div class="cg-row">'+team().map(function(t){return chip('staff',t.id,esc(t.name))}).join('')+'</div></section>':'')
@@ -59,14 +70,15 @@
     $('cg-pay').classList.toggle('hidden',!done);
     var st=$('cg-stf');if(st){st.classList.toggle('hidden',fila&&!done);$('cg-stl').textContent=fila?'¿De quién fue el corte?':'Barbero'}
     $('cg-tot').textContent=total()?fmt(total()):'';
+    var cj=$('cg-cj');if(cj&&CG.benefit)cj.textContent=CG.disc?CG.disc+'% de descuento aplicado al precio (lista '+fmt(total())+'). Podés ajustarlo abajo.':'Sin descuento de precio: cargá el turno como corresponda al beneficio.';
     $('cg-go').textContent=fila?'Anotar en la fila':'Cargar turno';
     var n=Object.keys(CG.prods).filter(function(k){return CG.prods[k]>0}).length,pc=$('cg-pc');if(pc)pc.textContent=n?n+' elegido'+(n>1?'s':''):'Opcional';
   }
   var X=window.CGX={
     pick:function(g,v){
       if(g==='mode')CG.mode=v;
-      else if(g==='service'){CG.service=v;CG.price=total()}
-      else if(g==='extra'){var i=CG.extras.indexOf(v);i>-1?CG.extras.splice(i,1):CG.extras.push(v);CG.price=total()}
+      else if(g==='service'){CG.service=v;CG.price=cur()}
+      else if(g==='extra'){var i=CG.extras.indexOf(v);i>-1?CG.extras.splice(i,1):CG.extras.push(v);CG.price=cur()}
       else if(g==='staff')CG.staff=v;
       else if(g==='day'){CG.dayk=v;CG.date=v==='hoy'?M.today:addDay(M.today,1);$('cg-d').value=CG.date}
       else if(g==='status')CG.status=v;
@@ -118,6 +130,7 @@
           }catch(e2){if(!(r.dup&&e2.status===409))warn='El turno quedó cargado como Pendiente, pero no se pudo marcar: '+e2.message}
         }
         await load();
+        CG.disc=0;CG.benefit='';CANJE=null;
         CG.name='';CG.wa='';CG.prods={};CG.time=nowT();CG.price=total();CG.status='pending';CG.pay='efectivo';CG.cid='';CG.fresh=false;
         render();if(fine()&&!go)setTimeout(function(){var n=$('cg-n');if(n)n.focus({preventScroll:true})},60);
         if(warn)alertD(warn);else{toast(msg);window.scrollTo({top:0,behavior:'smooth'})}
@@ -144,6 +157,7 @@
     +'<div class="field"><label for="lp">PIN</label><input id="lp" class="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div><p class="err" id="le"></p><button class="btn primary" onclick="CGX.login()">Entrar</button></div>';
   }
   X.login=async function(){try{await post('/login',{staff:$('ls').value,pin:$('lp').value});await load();CG=null;render()}catch(e){$('le').textContent=e.message}};
+  readCanje();
   (async function(){try{await load();render()}catch(e){if(e.status===401)login();else $('app').innerHTML='<div class="group pad"><p class="err">'+esc(e.message)+'</p></div>'}})();
 })();
 

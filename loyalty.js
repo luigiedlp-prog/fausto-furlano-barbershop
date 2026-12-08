@@ -31,14 +31,20 @@ const DRAIN = 40;               // envíos por tanda (mantiene el Worker bajo el
 const digits10 = v => String(v || '').replace(/\D/g, '').slice(-10);
 const clip = (s, n) => String(s || '').replace(/\s+\n/g, '\n').trim().slice(0, n);
 
-async function cfgOf(db) { return Object.fromEntries((await db.prepare("SELECT k,v FROM bp_settings WHERE k LIKE 'loy\\_%' ESCAPE '\\'").all()).results.map(r => [r.k, r.v])); }
+// INTERRUPTOR: mientras sea true, Fidelidad se muestra como "Próximamente" en Gestión y NADA del módulo funciona
+// (no se puede activar, no suma puntos, no aparece el enlace en Reservar, la tarjeta dice "Muy pronto").
+// Para lanzarlo: cambiar a false y volver a subir. Es el único lugar que hay que tocar.
+export const LOY_PROXIMAMENTE = true;
+async function cfgOf(db) { const cf = Object.fromEntries((await db.prepare("SELECT k,v FROM bp_settings WHERE k LIKE 'loy\\_%' ESCAPE '\\'").all()).results.map(r => [r.k, r.v])); if (LOY_PROXIMAMENTE) cf.loy_on = '0'; return cf; }
 // Regla acordada: 1 punto cada $1.000 (servicios + productos). Niveles de canje iniciales: 50 pts = 20% de descuento · 100 pts = corte gratis. Editables desde Gestión.
-const DEF_TIERS = [{ pts: 50, name: '20% de descuento' }, { pts: 100, name: 'Corte gratis' }];
+const DEF_TIERS = [{ pts: 50, name: '20% de descuento', pct: 20 }, { pts: 100, name: 'Corte gratis', pct: 100 }];
+// % de descuento que se precarga en /cargar al canjear. Si el nivel no lo trae (configuración vieja): se lee del nombre ("20% de descuento"), "gratis" = 100 y si no, 0 (sin descuento de precio).
+const pctOf = x => { const v = parseInt(x?.pct, 10); if (v >= 0 && v <= 100) return v; const n = String(x?.name || ''), m = n.match(/(\d{1,3})\s*%/); if (m && +m[1] <= 100) return +m[1]; return /gratis/i.test(n) ? 100 : 0; };
 export const perOf = cf => { const v = parseInt(cf.loy_per, 10); return v >= 100 ? v : 1000; };
 export function tiersOf(cf) {
   let t; try { t = JSON.parse(cf.loy_tiers); } catch { t = null; }
   if (!Array.isArray(t)) return DEF_TIERS;
-  return t.map(x => ({ pts: parseInt(x?.pts, 10), name: clip(x?.name, 60) })).filter(x => x.pts >= 1 && x.pts <= 100000 && x.name).sort((a, b) => a.pts - b.pts).slice(0, 6);
+  return t.map(x => ({ pts: parseInt(x?.pts, 10), name: clip(x?.name, 60), pct: pctOf(x) })).filter(x => x.pts >= 1 && x.pts <= 100000 && x.name).sort((a, b) => a.pts - b.pts).slice(0, 6);
 }
 
 // Tarjeta de un cliente. Puntos = suma de (monto cobrado + productos) / valor del punto, por cada consumo hecho (división entera).
@@ -184,6 +190,7 @@ export async function loyRoute(H, req, db, env, ctx, p, B, n) {
   const me = await H.who(req, db); if (!me) throw err(401, 'Sesión vencida');
   const owner = () => { if (me.role !== 'owner') throw err(403, 'Solo el dueño puede hacer esto.'); };
 
+  if (LOY_PROXIMAMENTE && p !== '/api/loy/status') { if (p === '/api/loy/admin') return J(200, { proximamente: true }); throw err(403, 'Fidelidad llega muy pronto.'); }
   if (p === '/api/loy/status') return J(200, { on: (await cfgOf(db)).loy_on === '1' }); // cualquier miembro del equipo: ¿está activa la tarjeta?
   if (p === '/api/loy/admin') {
     owner();
@@ -206,7 +213,7 @@ export async function loyRoute(H, req, db, env, ctx, p, B, n) {
     const q = [set('loy_on', on ? '1' : '0'), set('loy_per', per), set('loy_tiers', JSON.stringify(tiers)), set('loy_push', B.push === false ? '0' : '1')];
     if (on && !cf.loy_start) q.push(set('loy_start', n.date)); // desde cuándo cuentan los puntos (la primera vez que se activa)
     await db.batch(q);
-    await H.audit(db, me, 'Ajustó la tarjeta de fidelización', on ? `Activa · 1 punto cada $${per} · ` + tiers.map(t => `${t.pts} pts = ${t.name}`).join(' · ') : 'Desactivada');
+    await H.audit(db, me, 'Ajustó la tarjeta de fidelización', on ? `Activa · 1 punto cada $${per} · ` + tiers.map(t => `${t.pts} pts = ${t.name} (${t.pct}%)`).join(' · ') : 'Desactivada');
     return J(200, { ok: true });
   }
   if (p === '/api/loy/tpl' && M === 'POST') {
@@ -240,17 +247,27 @@ export async function loyRoute(H, req, db, env, ctx, p, B, n) {
     const [dv, sb] = await db.batch([db.prepare('SELECT COUNT(*) n FROM bp_loy_dev WHERE client_id=?').bind(c.id), db.prepare("SELECT COUNT(*) n FROM bp_subs WHERE role='loy' AND ref=?").bind(c.id)]);
     return J(200, { client: c, card: await cardOf(db, c.id), devices: dv.results[0].n, push: sb.results[0].n });
   }
+  if (p === '/api/loy/turnos' && M === 'POST') { // turnos pendientes de HOY de un cliente: el canje se puede aplicar a uno de esos en vez de cargar un turno nuevo (evita duplicados)
+    owner();
+    const r = await db.prepare("SELECT a.id,a.time,a.service_name,a.price,COALESCE(s.name,'') staff_name FROM bp_appts a LEFT JOIN bp_staff s ON s.id=a.staff_id WHERE a.client_id=? AND a.kind='turno' AND a.status='pending' AND a.date=? ORDER BY a.time").bind(String(B.client || ''), n.date).all();
+    return J(200, { turnos: r.results });
+  }
   if (p === '/api/loy/redeem' && M === 'POST') {
     owner();
     const cf = await cfgOf(db), cid = String(B.client || ''), c = await cardOf(db, cid, cf), t = c.tiers[parseInt(B.tier, 10)];
     if (!t) throw err(400, 'Elegí qué beneficio canjear.');
     if (!t.ok) throw err(409, `Todavía faltan ${t.left} puntos para este beneficio.`);
+    // Si se canjea sobre un turno que ya está cargado hoy (B.appt), se valida ANTES de descontar puntos
+    let ap = null;
+    if (B.appt) { ap = await db.prepare("SELECT id,price,time,service_name FROM bp_appts WHERE id=? AND client_id=? AND kind='turno' AND status='pending' AND date=?").bind(String(B.appt), cid, n.date).first(); if (!ap) throw err(409, 'Ese turno ya no está pendiente para hoy. Revisá Mi día e intentá de nuevo.'); }
     // El canje descuenta los puntos del nivel. La condición del WHERE evita canjear dos veces con el mismo saldo si llegan dos pedidos juntos.
     const r = await db.prepare("INSERT INTO bp_loy_redeem(id,client_id,staff_name,reward,cost) SELECT ?,?,?,?,? WHERE (SELECT COALESCE(SUM(CAST((a.amount+a.prod_total)/? AS INTEGER)),0) FROM bp_loy_pts v JOIN bp_appts a ON a.id=v.appt_id WHERE a.status='done' AND ((a.kind!='venta' AND a.client_id=?) OR (a.kind='venta' AND v.client_id=?))) - (SELECT COALESCE(SUM(cost),0) FROM bp_loy_redeem WHERE client_id=?) >= ?")
       .bind(H.uid('rd'), cid, me.name, t.name, t.pts, perOf(cf), cid, cid, cid, t.pts).run();
     if (!r.meta.changes) throw err(409, 'El saldo de puntos cambió. Revisá la tarjeta e intentá de nuevo.');
-    await H.audit(db, me, 'Canjeó un beneficio de fidelidad', `${c.name} · ${t.name} (-${t.pts} pts)`);
-    return J(200, { ok: true, card: await cardOf(db, cid, cf) });
+    let applied = null;
+    if (ap) { const np = Math.round(ap.price * (100 - t.pct) / 100), u = await db.prepare("UPDATE bp_appts SET price=? WHERE id=? AND status='pending'").bind(np, ap.id).run(); if (u.meta.changes) applied = { id: ap.id, from: ap.price, to: np, time: ap.time, service: ap.service_name }; }
+    await H.audit(db, me, 'Canjeó un beneficio de fidelidad', `${c.name} · ${t.name} (-${t.pts} pts)` + (applied ? ` · aplicado al turno de las ${applied.time}: $${applied.from} → $${applied.to}` : ''));
+    return J(200, { ok: true, applied, card: await cardOf(db, cid, cf) });
   }
   throw err(404, 'No encontrado');
 }

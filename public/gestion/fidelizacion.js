@@ -4,14 +4,27 @@ window.FID_VC=null;
 const fidWhen=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Argentina/Buenos_Aires'}):'';
 const fidErr=e=>`<div class="group pad"><p class="err">${esc(e.message||e)}</p></div>`;
 
+/* Módulo todavía no lanzado (interruptor LOY_PROXIMAMENTE en loyalty.js): pantalla "Próximamente" sobre un fondo desenfocado y sin nada tocable */
+function fidSoon(){
+  const f=(l,v)=>`<div class="field"><label>${l}</label><input disabled tabindex="-1" value="${v}"></div>`;
+  return `<h1 class="title">Fidelidad</h1><div class="fid-soon">
+    <div class="fid-soon-bg" aria-hidden="true" inert>
+      ${sec('Tarjeta de puntos','Activa',`<div class="group pad">${f('Estado','Activa: los consumos suman puntos')}${f('Cada cuántos $ se suma 1 punto','1000')}${f('Beneficios que se pueden canjear','50 · 20% de descuento')}${f('','100 · Corte gratis')}</div>`)}
+      ${sec('Clientes','12 con la tarjeta en su teléfono',`<div class="group pad">${f('Buscar cliente','Nombre o WhatsApp')}</div>`)}
+      ${sec('Notificaciones','8 clientes con avisos activos',`<div class="group pad"><div class="hrow"><span><b>Promoción especial</b><small>Promoción especial</small></span></div><div class="hrow"><span><b>Volvé a visitarnos</b><small>¡Te esperamos!</small></span></div></div>`)}
+    </div>
+    <div class="fid-soon-card" role="status"><span class="fid-soon-ico">${ico('spark')}</span><b>Próximamente</b><p>Muy pronto vas a poder premiar a tus clientes con puntos y beneficios.</p></div>
+  </div>`;
+}
 function vFid(){
   if(!FID){fidLoad();return `<h1 class="title">Fidelidad</h1><div class="skel"><i></i><i></i></div>`}
+  if(FID.proximamente)return fidSoon();
   const c=FID.cfg;
   return `<h1 class="title">Fidelidad</h1>
   ${sec('Tarjeta de puntos',c.on?'Activa':'Inactiva',`<div class="group pad">
     <div class="field" style="margin-top:0"><label for="fo">Estado</label><select id="fo"><option value="1" ${c.on?'selected':''}>Activa: los consumos suman puntos</option><option value="0" ${c.on?'':'selected'}>Inactiva</option></select></div>
     <div class="field"><label for="fp">Cada cuántos $ se suma 1 punto</label><input id="fp" type="number" inputmode="numeric" min="100" step="100" value="${c.per}"></div>
-    <div class="field"><label>Beneficios que se pueden canjear</label><div id="ft">${fidTierRows()}</div><button class="linkbtn" onclick="fidTierAdd()">+ Agregar nivel</button></div>
+    <div class="field"><label>Beneficios que se pueden canjear</label><div id="ft">${fidTierRows()}</div><button class="linkbtn" onclick="fidTierAdd()">+ Agregar nivel</button><p class="hint">Puntos · premio · % de descuento. Al canjear, se abre la carga del turno con ese % ya aplicado al precio (100 = gratis; 0 o vacío = sin descuento).</p></div>
     <label class="hint" style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="fpu" ${c.push?'checked':''}> Avisar al cliente por notificación cuando suma puntos</label>
     <p class="err" id="fe"></p><button class="btn primary" style="width:100%" onclick="fidSave()">Guardar</button>
     <p class="hint">Suman los servicios y los productos del turno (lo que realmente se cobró) y las ventas de mostrador si se elige el cliente. Los puntos se acreditan solos al tocar <b>Hecho</b>.${c.start?' Cuentan los consumos desde el '+esc(c.start.slice(8)+'/'+c.start.slice(5,7))+'.':''}</p>
@@ -26,12 +39,12 @@ function vFid(){
   ${sec('Historial de envíos','Últimos 30',FID.log.length?`<div class="group pad">${FID.log.map(l=>`<div class="hrow"><span><b>${esc(l.title)}</b><small>${fidWhen(l.at)} · ${esc(l.staff_name||'')} · ${l.state==='enviando'?'enviando…':'listo'}</small></span><span style="text-align:right"><b>${l.sent}/${l.total}</b><small>${l.failed?l.failed+' fallaron':''}${l.failed&&l.removed?' · ':''}${l.removed?l.removed+' dados de baja':''}</small></span></div>`).join('')}</div>`:`<div class="group"><div class="empty"><b>Todavía no se envió ninguna notificación</b></div></div>`)}`;
 }
 async function fidLoad(){
-  try{FID=await api('/loy/admin');FIDT=FID.cfg.tiers.map(t=>({...t}))}catch(e){if(tab==='fid')$('app').innerHTML=`<h1 class="title">Fidelidad</h1>`+fidErr(e);return}
+  try{FID=await api('/loy/admin');FIDT=FID.proximamente?[]:FID.cfg.tiers.map(t=>({...t}))}catch(e){if(tab==='fid')$('app').innerHTML=`<h1 class="title">Fidelidad</h1>`+fidErr(e);return}
   if(tab==='fid')$('app').innerHTML=vFid();
 }
-const fidTierRows=()=>FIDT.map((t,i)=>`<div class="hrow" style="gap:8px;margin:6px 0"><input class="tp" type="number" inputmode="numeric" min="1" placeholder="Puntos" value="${esc(t.pts)}" style="width:84px"><input class="tn" maxlength="60" placeholder="Ej.: Corte gratis" value="${esc(t.name)}" style="flex:1"><button class="linkbtn" aria-label="Quitar" onclick="fidTierDel(${i})">${ico('x')}</button></div>`).join('');
-function fidTierRead(){const p=[...document.querySelectorAll('#ft .tp')],n=[...document.querySelectorAll('#ft .tn')];return p.map((x,i)=>({pts:x.value,name:n[i].value}))}
-function fidTierAdd(){FIDT=fidTierRead();FIDT.push({pts:'',name:''});$('ft').innerHTML=fidTierRows()}
+const fidTierRows=()=>FIDT.map((t,i)=>`<div class="hrow" style="gap:8px;margin:6px 0"><input class="tp" type="number" inputmode="numeric" min="1" placeholder="Puntos" value="${esc(t.pts)}" style="width:72px"><input class="tn" maxlength="60" placeholder="Ej.: Corte gratis" value="${esc(t.name)}" style="flex:1;min-width:0"><input class="tc" type="number" inputmode="numeric" min="0" max="100" placeholder="% desc." aria-label="Porcentaje de descuento" value="${esc(t.pct)}" style="width:66px"><button class="linkbtn" aria-label="Quitar" onclick="fidTierDel(${i})">${ico('x')}</button></div>`).join('');
+function fidTierRead(){const p=[...document.querySelectorAll('#ft .tp')],n=[...document.querySelectorAll('#ft .tn')],c=[...document.querySelectorAll('#ft .tc')];return p.map((x,i)=>({pts:x.value,name:n[i].value,pct:c[i].value}))}
+function fidTierAdd(){FIDT=fidTierRead();FIDT.push({pts:'',name:'',pct:''});$('ft').innerHTML=fidTierRows()}
 function fidTierDel(i){FIDT=fidTierRead();FIDT.splice(i,1);$('ft').innerHTML=fidTierRows()}
 async function fidSave(){
   const t=fidTierRead().filter(x=>String(x.pts).trim()||x.name.trim());
@@ -48,16 +61,39 @@ async function fidClient(id){
     const r=await post('/loy/lookup',{client:id}),c=r.card,pt=n=>n+' punto'+(n===1?'':'s');
     sheet(`<h2>${esc(r.client.name)}</h2><p class="sub">${esc(displayWA(r.client.whatsapp))}</p>
     <div class="group pad" style="text-align:center"><div style="font-size:42px;font-weight:700;line-height:1.1">${c.balance}</div><div class="hint">${c.balance===1?'punto disponible':'puntos disponibles'}</div><p class="hint">${pt(c.earned)} sumados${c.spent?' · '+pt(c.spent)+' canjeados':''}</p></div>
-    ${c.tiers.map((t,i)=>`<div class="hrow" style="gap:8px"><span><b>${esc(t.name)}</b><small>${t.pts} puntos${t.ok?' · disponible':' · faltan '+t.left}</small></span>${t.ok?`<button class="btn primary" onclick="fidRedeem('${id}',${i})">Canjear</button>`:''}</div>`).join('')}
+    ${c.tiers.map((t,i)=>`<div class="hrow" style="gap:8px"><span><b>${esc(t.name)}</b><small>${t.pts} puntos${t.pct?' · '+t.pct+'%':''}${t.ok?' · disponible':' · faltan '+t.left}</small></span>${t.ok?`<button class="btn primary" onclick="fidRedeem('${id}',${i})">Canjear</button>`:''}</div>`).join('')}
     ${c.recent.length?`<h3 style="margin:16px 0 4px">Últimos consumos</h3>${c.recent.map(x=>`<div class="hrow"><span>${esc(x.what)}<small>${dm(x.date)}</small></span><b>+${x.pts}</b></div>`).join('')}`:''}
     <p class="hint" style="margin-top:12px">${r.devices?'Tarjeta abierta en '+r.devices+' teléfono'+(r.devices===1?'':'s')+(r.push?' · con avisos activados':' · sin avisos'):'Todavía no abrió su tarjeta en el teléfono.'}</p>
     <button class="btn" style="width:100%;margin-top:8px" onclick="closeSheet()">Cerrar</button>`);
   }catch(e){alertD(e.message)}
 }
+const fidDisc=(price,pct)=>Math.round(price*(100-(pct||0))/100);
 async function fidRedeem(id,i){
-  const t=(await post('/loy/lookup',{client:id})).card.tiers[i];
-  if(!t||!await confirmD(`¿Canjear "${t.name}"? Se descuentan ${t.pts} puntos.`,'Canjear'))return;
-  try{await post('/loy/redeem',{client:id,tier:i});toast('Canjeado. Aplicá el beneficio al cobrar.');fidClient(id)}catch(e){alertD(e.message)}
+  const t=(await post('/loy/lookup',{client:id})).card.tiers[i];if(!t)return;
+  let tr=[];try{tr=(await post('/loy/turnos',{client:id})).turnos||[]}catch(e){}
+  if(tr.length)return fidRedeemPick(id,i,t,tr); // ya tiene turno hoy: se aplica a ese turno (no se carga otro)
+  if(!await confirmD(`¿Canjear "${t.name}"? Se descuentan ${t.pts} puntos y se abre la carga del turno${t.pct?' con el '+t.pct+'% de descuento ya aplicado':''}.`,'Canjear'))return;
+  fidRedeemGo(id,i,t,null);
+}
+function fidRedeemPick(id,i,t,tr){
+  sheet(`<h2>Canjear "${esc(t.name)}"</h2><p class="sub">Este cliente <b>ya tiene turno hoy</b>. Elegí dónde aplicar el beneficio así no se carga dos veces. Se descuentan ${t.pts} puntos.</p>
+  ${tr.map(a=>`<button class="btn primary" style="display:block;width:100%;text-align:left;margin-top:8px" onclick="fidRedeemGo('${id}',${i},null,'${a.id}')"><b>${esc(a.time)} · ${esc(a.service_name)}</b><br><small>${esc(a.staff_name)}${a.staff_name?' · ':''}${fmt(a.price)}${t.pct?' → '+fmt(fidDisc(a.price,t.pct)):''}</small></button>`).join('')}
+  <button class="btn" style="display:block;width:100%;margin-top:8px" onclick="fidRedeemGo('${id}',${i},null,null)">Es otro turno: cargar uno nuevo</button>
+  <button class="btn" style="display:block;width:100%;margin-top:8px" onclick="closeSheet()">Cancelar</button>`);
+}
+async function fidRedeemGo(id,i,t0,appt){
+  try{
+    const t=t0||(await post('/loy/lookup',{client:id})).card.tiers[i];
+    const r=await post('/loy/redeem',{client:id,tier:i,appt:appt||undefined});
+    closeSheet();
+    if(appt){
+      toast(r.applied?`Canjeado. Turno de las ${r.applied.time}: ${fmt(r.applied.from)} → ${fmt(r.applied.to)}`:'Canjeado, pero el turno ya no estaba pendiente: revisalo en Mi día.');
+      setTimeout(()=>{location.href='/gestion/'},1400);return;
+    }
+    toast('Canjeado. Abriendo la carga del turno…');
+    const q=new URLSearchParams({cliente:id,desc:String(t.pct||0),beneficio:t.name});
+    setTimeout(()=>{location.href='/cargar/?'+q},700);
+  }catch(e){closeSheet();alertD(e.message)}
 }
 function fidTpl(id){
   const t=FID.tpls.find(x=>x.id===id);if(!t)return;

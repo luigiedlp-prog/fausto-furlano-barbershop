@@ -1,3 +1,7 @@
+FIDELIDAD EN "PRÓXIMAMENTE": en loyalty.js hay un interruptor (LOY_PROXIMAMENTE = true). Mientras esté en true, la pestaña Fidelidad de Gestión muestra solo "Próximamente" sobre un fondo desenfocado y el módulo entero queda apagado: no se puede activar, no suma puntos, no aparece el enlace "Mi tarjeta de puntos" y la tarjeta del cliente dice "Muy pronto". Para lanzarlo: poner LOY_PROXIMAMENTE = false y volver a subir (es el único lugar a tocar).
+
+FIDELIZACION (v12): al tocar Canjear en Gestión → Fidelidad: si el cliente ya tiene un turno pendiente hoy, el descuento del nivel se aplica a ESE turno (sin duplicar); si no, se abre /cargar/ con el cliente y el descuento ya cargados (20% para 50 pts, 100% para 100 pts; % editable por nivel). Modificados: loyalty.js, public/gestion/fidelizacion.js, public/cargar/{cargar.js,cargar.css}, public/sw.js (caché bp35), FIDELIZACION.md. No cambia la base de datos.
+
 PIN DE FINANZAS (v11): ver FINANZAS-PIN.md. Nuevos: finpin.js, public/gestion/finpin.js. Modificados: worker.js, schema.sql, public/gestion/{gestion.js,index.html}.
 PIN temporal de Finanzas: 3001 (cambiarlo desde Finanzas → Cambiar PIN). Los errores no bloquean por tiempo.
 

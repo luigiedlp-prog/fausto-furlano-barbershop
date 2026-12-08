@@ -1,3 +1,5 @@
+> **Estado: Próximamente.** El interruptor `LOY_PROXIMAMENTE` (arriba de `loyalty.js`) está en `true`: Fidelidad se ve como "Próximamente" en Gestión y todo el módulo está apagado (el API responde 403 y la tarjeta siempre figura inactiva, aunque en la base haya quedado activada). Para lanzarlo, cambiarlo a `false` y volver a subir.
+
 # Módulo de fidelización · Barbería Fausto
 
 Solo D1 + Worker. Sin servicios externos. Código: `loyalty.js` (Worker), `public/tarjeta/` (cliente), `public/gestion/fidelizacion.js` (panel).
@@ -5,7 +7,7 @@ Solo D1 + Worker. Sin servicios externos. Código: `loyalty.js` (Worker), `publi
 ## Regla acordada
 - **1 punto cada $1.000** de lo cobrado (servicio + productos del turno). Se redondea hacia abajo por consumo (14.500 = 14 puntos).
 - **50 puntos → 20% de descuento · 100 puntos → corte gratis.** Los niveles y el valor del punto se editan en Gestión → Fidelidad.
-- Canjear **descuenta** los puntos del nivel (50 o 100).
+- Canjear **descuenta** los puntos del nivel (50 o 100) y **abre la pantalla de Cargar turno** (`/cargar/`) con el cliente y el descuento del nivel ya puestos: 20% para el nivel de 50 y 100% (gratis) para el de 100. Cada nivel tiene su **% de descuento** editable en Gestión → Fidelidad (0 o vacío = sin descuento de precio; si el nivel es viejo y no lo tiene, se lee del nombre: "20% de descuento" → 20, "gratis" → 100). El descuento se aplica al servicio y los adicionales (no a los productos); el precio se puede ajustar a mano antes de cargar. El turno queda Pendiente: se marca **Hecho** como siempre, ya con el precio rebajado. **Si el cliente ya tiene un turno pendiente hoy**, al canjear se muestra ese turno y el descuento se aplica **sobre ese turno** (el precio se rebaja en el mismo turno, no se crea otro); también queda la opción "Es otro turno: cargar uno nuevo". La validación del turno se hace antes de descontar los puntos (`/api/loy/turnos` lista los pendientes de hoy; `/api/loy/redeem` acepta `appt`). El canje no se puede deshacer desde la app.
 - Los puntos se acreditan solos al tocar **Hecho**, o al registrar una **venta de mostrador eligiendo el cliente** (campo opcional nuevo en "Venta de producto"). Una venta sin cliente no suma.
 - Si se corrige o se borra un turno hecho, o se anula una venta, los puntos se ajustan solos (se calculan del monto real).
 
