@@ -1,6 +1,6 @@
-> **Estado: Próximamente.** El interruptor `LOY_PROXIMAMENTE` (arriba de `loyalty.js`) está en `true`: Fidelidad se ve como "Próximamente" en Gestión y todo el módulo está apagado (el API responde 403 y la tarjeta siempre figura inactiva, aunque en la base haya quedado activada). Para lanzarlo, cambiarlo a `false` y volver a subir.
-
 # Módulo de fidelización · Barbería Fausto
+
+> **Estado: lanzado.** El interruptor `LOY_PROXIMAMENTE` (arriba de `loyalty.js`) está en `false`. Para volver a ocultarlo como "Próximamente" se pone en `true` y se vuelve a subir. La tarjeta arranca **inactiva**: el dueño la activa en Gestión → Fidelidad (Estado: Activa → Guardar).
 
 Solo D1 + Worker. Sin servicios externos. Código: `loyalty.js` (Worker), `public/tarjeta/` (cliente), `public/gestion/fidelizacion.js` (panel).
 

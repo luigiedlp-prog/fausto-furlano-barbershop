@@ -34,7 +34,7 @@ const clip = (s, n) => String(s || '').replace(/\s+\n/g, '\n').trim().slice(0, n
 // INTERRUPTOR: mientras sea true, Fidelidad se muestra como "Próximamente" en Gestión y NADA del módulo funciona
 // (no se puede activar, no suma puntos, no aparece el enlace en Reservar, la tarjeta dice "Muy pronto").
 // Para lanzarlo: cambiar a false y volver a subir. Es el único lugar que hay que tocar.
-export const LOY_PROXIMAMENTE = true;
+export const LOY_PROXIMAMENTE = false;
 async function cfgOf(db) { const cf = Object.fromEntries((await db.prepare("SELECT k,v FROM bp_settings WHERE k LIKE 'loy\\_%' ESCAPE '\\'").all()).results.map(r => [r.k, r.v])); if (LOY_PROXIMAMENTE) cf.loy_on = '0'; return cf; }
 // Regla acordada: 1 punto cada $1.000 (servicios + productos). Niveles de canje iniciales: 50 pts = 20% de descuento · 100 pts = corte gratis. Editables desde Gestión.
 const DEF_TIERS = [{ pts: 50, name: '20% de descuento', pct: 20 }, { pts: 100, name: 'Corte gratis', pct: 100 }];
