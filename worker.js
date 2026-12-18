@@ -583,7 +583,7 @@ async function adminData(db, st, n) {
     add('fCogs' + k, "SELECT COALESCE(SUM(i.qty*i.cost),0) t FROM bp_items i JOIN bp_appts a ON a.id=i.appt_id WHERE a.status='done' AND a.date BETWEEN ? AND ?", a, b);
     add('fSales' + k, "SELECT i.name,SUM(i.qty) u,SUM(i.qty*i.price) t FROM bp_items i JOIN bp_appts a ON a.id=i.appt_id WHERE a.status='done' AND a.date BETWEEN ? AND ? GROUP BY i.product_id,i.name ORDER BY t DESC", a, b);
   }
-  add('clients', "SELECT * FROM bp_clients WHERE id!='c_mostrador' ORDER BY last_visit IS NULL,last_visit DESC LIMIT 300");
+  add('clients', "SELECT * FROM bp_clients WHERE id!='c_mostrador' ORDER BY last_visit IS NULL,last_visit DESC LIMIT 5000");
   add('debts', 'SELECT client_id c,SUM(amount) t FROM bp_fees WHERE paid=0 GROUP BY client_id');
   add('promos', 'SELECT * FROM bp_promos ORDER BY start DESC LIMIT 50');
   add('sales', "SELECT i.name,SUM(i.qty) u,SUM(i.qty*i.price) t FROM bp_items i JOIN bp_appts a ON a.id=i.appt_id WHERE a.status='done' AND a.date>=? GROUP BY i.product_id,i.name ORDER BY t DESC", m);
@@ -1117,11 +1117,13 @@ async function route(req, db, u, p, env, ctx) {
     if (tot) await audit(db, me, 'Cobro de cancelación', `${money(tot)} · ${pay}`);
     return J(200, { ok: true });
   }
-  if (p === '/api/client/find' && req.method === 'POST') { // sugerencias al cargar un turno: no entrega la lista completa, solo coincidencias (el dueño ya la recibe en /boot)
-    const q = String(B.q || '').trim().toLowerCase().replace(/[%_\\]/g, '').slice(0, 40), d = q.replace(/\D/g, '');
-    if (q.length < 3) return J(200, { clients: [] });
-    const rows = (await db.prepare("SELECT id,name,whatsapp FROM bp_clients WHERE id!='c_mostrador' AND (lower(name) LIKE ?1 OR (length(?2)>2 AND whatsapp LIKE ?3)) ORDER BY last_visit IS NULL,last_visit DESC LIMIT 4").bind('%' + q + '%', d, '%' + d + '%').all()).results;
-    return J(200, { clients: rows });
+  if (p === '/api/client/find' && req.method === 'POST') { // sugerencias al cargar un turno (dueño y barberos): busca en TODOS los clientes, sin importar tildes/mayúsculas ni el orden de las palabras
+    const raw = String(B.q || '').slice(0, 40), q = nrm(raw), d = raw.replace(/\D/g, '');
+    if (q.length < 2 && d.length < 3) return J(200, { clients: [] });
+    const all = (await db.prepare("SELECT id,name,whatsapp FROM bp_clients WHERE id!='c_mostrador' ORDER BY last_visit IS NULL,last_visit DESC").all()).results;
+    const words = q.split(' ').filter(Boolean);
+    const hit = all.filter(c => { const n = nrm(c.name); return (words.length && words.every(x => n.includes(x))) || (d.length > 2 && String(c.whatsapp).includes(d)); });
+    return J(200, { clients: hit.slice(0, 8) });
   }
   if (p === '/api/client/note' && req.method === 'POST') {
     if (!(await db.prepare('SELECT id FROM bp_clients WHERE id=?').bind(B.id).first())) throw err(404, 'Cliente no encontrado');
