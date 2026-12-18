@@ -92,16 +92,12 @@
     qty:function(id,d){var p=(M.products||[]).find(function(x){return x.id===id}),mx=p.track?Math.min(10,p.stock):10;CG.prods[id]=Math.max(0,Math.min(mx,(CG.prods[id]||0)+d));$('cg-q-'+id).textContent=CG.prods[id];sync()},
     find:function(q){
       if(CG)CG.cid='';
-      var box=$('cg-sug');if(!box)return;q=String(q||'').trim().toLowerCase();var d=q.replace(/\D/g,'');
+      var box=$('cg-sug');if(!box)return;q=String(q||'').trim();var d=q.replace(/\D/g,'');
       var show=function(r){r.forEach(function(c){FOUND[c.id]=c});box.innerHTML=r.map(function(c){return '<button type="button" class="cg-chip cg-sg" onclick="CGX.fill(\''+c.id+'\')"><b>'+esc(c.name)+'</b><small>'+esc(displayWA(c.whatsapp))+'</small></button>'}).join('')};
-      if(owner()){
-        if(!A||!A.clients||q.length<2){box.innerHTML='';return}
-        show(A.clients.filter(function(c){return c.name.toLowerCase().indexOf(q)>-1||(d.length>2&&String(c.whatsapp).indexOf(d)>-1)}).slice(0,4));return;
-      }
-      /* barbero: no recibe la lista completa; pregunta al servidor (solo nombre y WhatsApp, 4 resultados, desde 3 letras) */
+      /* dueño y barberos: el servidor busca en TODOS los clientes (el panel solo trae los 300 más recientes). Desde 2 letras o 3 dígitos. */
       clearTimeout(ftT);var my=++ftN;
-      if(q.length<3){box.innerHTML='';return}
-      ftT=setTimeout(async function(){try{var r=await post('/client/find',{q:q});if(my!==ftN)return;show((r&&r.clients)||[])}catch(e){}},220);
+      if(q.length<2||(/^[\d\s+\-()]+$/.test(q)&&d.length<3)){box.innerHTML='';return}
+      ftT=setTimeout(async function(){try{var r=await post('/client/find',{q:q});if(my!==ftN)return;show((r&&r.clients)||[])}catch(e){}},180);
     },
     fill:function(id){var c=(A&&A.clients?A.clients.find(function(x){return x.id===id}):null)||FOUND[id];if(!c)return;$('cg-n').value=c.name;$('cg-w').value=displayWA(c.whatsapp).replace(/^\+54 9 /,'');$('cg-sug').innerHTML='';CG.cid=c.id;CG.fresh=false;var nw=$('cg-new');if(nw)nw.checked=false},
     fresh:function(v){CG.fresh=!!v;if(v)CG.cid=''},
