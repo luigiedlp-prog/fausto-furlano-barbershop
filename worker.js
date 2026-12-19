@@ -186,7 +186,9 @@ async function lockCheck(db, k, max, win) { if (!LIMITS) return; const r = await
 async function lockHit(db, k, win) { if (!LIMITS) return; const r = await db.prepare('SELECT n,t FROM bp_limits WHERE k=?').bind(k).first(); if (!r || Date.now() - r.t >= win) await db.prepare('INSERT OR REPLACE INTO bp_limits(k,n,t) VALUES(?,1,?)').bind(k, Date.now()).run(); else await db.prepare('UPDATE bp_limits SET n=n+1 WHERE k=?').bind(k).run(); }
 const lockClear = (db, k) => db.prepare('DELETE FROM bp_limits WHERE k=?').bind(k).run();
 async function spamCheck(req, db, B, kind) {
-  if (B.website) throw err(400, 'Solicitud inválida'); // campo trampa: las personas no lo ven
+  // campo trampa: si el autocompletado lo llena con nombre/teléfono/mail se ignora; solo se rechaza si parece un link
+  const hpv = String(B.website || '').trim();
+  if (hpv && (/https?:\/\/|www\./i.test(hpv) || !hpv.includes('@') && /\.[a-z]{2,}(\/|\?|$)/i.test(hpv))) throw err(400, 'Solicitud inválida');
   const k = 'book|' + await hash(ipOf(req));
   await lockCheck(db, k, 15, 10 * MIN); await lockHit(db, k, 10 * MIN);
   const w = String(B.whatsapp || '').replace(/\D/g, '').slice(-10);
